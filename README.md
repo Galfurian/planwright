@@ -1,0 +1,127 @@
+# Planwright
+
+A browser-based editor for drawing aligned floor plans and exporting them as
+Unicode box-drawing text. Rooms are first-class objects: they can be moved,
+resized, renamed, and edited from an info panel. A project can hold several
+maps connected by transitions, arranged spatially in an Overmap view.
+
+No build step, no framework — plain ES modules loaded directly by the
+browser.
+
+## Layout
+
+```
+src/
+  model.js                  the data model: Room, Door, WallSegment, TextNote,
+                             Transition, Zone, FloorPlan, Project
+  project-codec.js          JSON (de)serialization + validation
+  camera.js                 pan/zoom camera mapping cells to viewport pixels
+  history.js                undo/redo snapshots
+  editor.js                 pure editor state machine: modes, selection,
+                             gestures, field editing, map/transition commands
+  grid.js                   the DOM grid: incremental redraw, pointer events
+  render.js                 model -> Unicode box-drawing text
+  ascii-export.js           ASCII export
+  markdown-export.js        Markdown export (lore-style page)
+  document-controller.js    New/Open/Save/Save As/Export orchestration,
+                             dirty tracking, busy guard
+  document-state.js         current file's stem/name bookkeeping
+  file-io.js                File System Access API + <input>/download fallback
+  draft-store.js            localStorage draft recovery
+  restore-initial-document.js
+  confirm-dialog.js         reusable confirmation dialog
+  grid-settings-dialog.js   canvas size / cell size / scale dialog
+  map-dialog.js             New Map / Rename Map dialog
+  overmap-geometry.js       pure coordinate/connector math for the Overmap
+  overmap-view.js           the Overmap: draggable map cards, connectors
+  app.js                    DOM wiring: toolbar, shortcuts, info panel
+tests/          unit tests (Vitest)
+index.html
+style.css
+```
+
+## Running it
+
+Browsers block cross-file ES module imports under `file://`, so this must
+be served over HTTP:
+
+```bash
+python3 -m http.server
+# or: npx serve
+```
+
+Then open `http://localhost:8000/` in a browser.
+
+## Development
+
+```bash
+npm install
+npm run check   # format check + lint + tests
+```
+
+## Main controls
+
+| Key                        | Action                                                                  |
+| -------------------------- | ----------------------------------------------------------------------- |
+| `S`                        | Select mode: click a room, wall, door, note, or transition to select it |
+|                            | Drag a room's inside to move it; drag its border to resize it           |
+| Mouse wheel                | Zoom the content                                                        |
+| `F`                        | Fit the whole plan in the window                                        |
+| `Del` / `Backspace`        | Delete the selection                                                    |
+| `B`                        | Drag opposite corners to draw a new room                                |
+| `W`                        | Drag a horizontal or vertical standalone wall segment                   |
+| `D`                        | Click a room wall to toggle a door                                      |
+| `T`                        | Click to place free text                                                |
+| `P`                        | Drag a transition area linking tiles to another map                     |
+| Double-click a transition  | Travel to its target map                                                |
+| `Ctrl+Z` / `Ctrl+Y`        | Undo / redo                                                             |
+| `Ctrl+O`                   | Open a project                                                          |
+| `Ctrl+S`                   | Save                                                                    |
+| `Ctrl+Shift+S`             | Save As                                                                 |
+| **Overmap** toolbar button | Toggle the spatial multi-map view                                       |
+
+## Maps and transitions
+
+A project holds any number of named maps in one JSON file. The **File**
+menu creates/opens/saves projects; the **Overmap** view (toggle button in
+the toolbar) shows every map as a draggable card positioned on a coarse
+grid, connected by curved lines wherever a transition links two maps. From
+there you can create, rename, move, and delete maps, each gated by a
+confirmation when deleting one with inbound transitions pointing at it.
+
+A **transition** (`P`, drag any set of tiles) links that area to another
+map by name. It shows as a violet-tinted overlay in the editor; what the
+tiles _contain_ is entirely up to you. Select an area to edit its target
+map in the info panel; double-click it (or use the panel's "Go to map"
+button) to jump to that map. Renaming or deleting a map keeps every
+transition that pointed at it in sync. Transitions are editor metadata:
+saved in the JSON, never in the exported ASCII.
+
+## Markdown export
+
+**Export Markdown** writes a lore-style page — the map inside a fenced
+code block followed by `## Rooms`, one bullet per room with its
+description as sub-bullets. Room descriptions are edited in the info
+panel; they're saved in the project JSON and never drawn on the map. An
+optional meters-per-cell scale (Grid Settings) can be included as a line
+under the map.
+
+## The info panel
+
+Selecting an object shows its editable fields — a room's ID/name/
+description, a transition's target map, free text, and so on — driven by
+a declarative field spec per object kind. Fields commit on blur/Enter and
+participate in undo/redo as a single atomic step.
+
+## Notes
+
+- The JSON project file is the editable source of truth. ASCII/Markdown
+  exports are one-way, for publishing elsewhere.
+- Grid Settings (toolbar) controls canvas size, cell width/height (with a
+  "square cells" toggle), and an optional meters-per-cell scale shown on
+  the canvas and in Markdown export.
+- An in-progress draft is kept in `localStorage` and restored on reload,
+  including its dirty state, so a crash or accidental close doesn't
+  silently look like everything was saved.
+- Run `npm run check` for the full gate: Prettier format check, ESLint,
+  and the Vitest suite.

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Planwright</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="toolbar">
+        <h1>Planwright</h1>
+        <details class="file-menu" id="file-menu">
+          <summary class="hbtn">File</summary>
+          <div class="file-menu-items">
+            <button type="button" id="file-new">New</button>
+            <button type="button" id="file-open">Open…</button>
+            <div class="file-menu-sep"></div>
+            <button type="button" id="file-save">Save</button>
+            <button type="button" id="file-save-as">Save As…</button>
+            <div class="file-menu-sep"></div>
+            <button type="button" id="file-export-ascii">Export ASCII…</button>
+            <button type="button" id="file-export-markdown">Export Markdown…</button>
+          </div>
+        </details>
+        <div class="mode-row" id="mode-buttons">
+          <button class="mode-btn active" data-mode="SELECT">Select</button>
+          <button class="mode-btn" data-mode="ROOM">Room</button>
+          <button class="mode-btn" data-mode="WALL">Wall</button>
+          <button class="mode-btn" data-mode="DOOR">Door</button>
+          <button class="mode-btn" data-mode="TEXT">Text</button>
+          <button class="mode-btn" data-mode="TRANSITION">Transition</button>
+        </div>
+        <div class="sep"></div>
+        <button class="hbtn" id="undo-btn">Undo</button>
+        <button class="hbtn" id="redo-btn">Redo</button>
+        <button class="hbtn" id="delete-btn">Delete</button>
+        <button class="hbtn" id="fit-btn">Fit</button>
+        <button class="hbtn" id="grid-settings-btn">Grid Settings</button>
+        <button class="hbtn" id="overmap-toggle-btn">Overmap</button>
+      </header>
+      <div id="body">
+        <div id="canvas-wrap">
+          <div id="world-grid"></div>
+          <div id="scale-ruler" hidden>
+            <div class="ruler-bar"></div>
+            <span class="ruler-label"></span>
+          </div>
+        </div>
+        <aside id="sidebar">
+          <div id="info-panel">
+            <p class="text-dim">Nothing selected.</p>
+          </div>
+        </aside>
+      </div>
+      <footer id="status-bar">
+        <span id="status-text"></span>
+        <span id="draft-badge" hidden></span>
+      </footer>
+    </div>
+    <script type="module" src="./src/app.js"></script>
+    <dialog id="grid-settings-dialog">
+      <h2>Grid Settings</h2>
+      <form id="grid-settings-form" novalidate>
+        <fieldset>
+          <legend>Canvas</legend>
+          <div class="field-row">
+            <div>
+              <label for="gs-cols">Columns</label>
+              <input id="gs-cols" name="cols" type="number" min="1" max="200" />
+            </div>
+            <div>
+              <label for="gs-rows">Rows</label>
+              <input id="gs-rows" name="rows" type="number" min="1" max="200" />
+            </div>
+          </div>
+          <p class="text-dim">Can't shrink below the content already on the map.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Cell Appearance</legend>
+          <div class="field-row">
+            <div>
+              <label for="gs-cell-w">Cell width (px)</label>
+              <input id="gs-cell-w" name="cellWidth" type="number" min="4" max="128" />
+            </div>
+            <div>
+              <label for="gs-cell-h">Cell height (px)</label>
+              <input id="gs-cell-h" name="cellHeight" type="number" min="4" max="128" />
+            </div>
+          </div>
+          <label class="checkbox-row"><input id="gs-square" type="checkbox" /> Square cells</label>
+        </fieldset>
+        <fieldset>
+          <legend>Real-World Scale</legend>
+          <label for="gs-meters">Meters per cell (optional)</label>
+          <input id="gs-meters" name="metersPerCell" type="number" min="0.01" step="any" />
+          <label class="checkbox-row">
+            <input id="gs-show-scale" name="showScale" type="checkbox" disabled /> Show scale on map
+          </label>
+          <p id="gs-area-preview" class="text-dim" hidden></p>
+        </fieldset>
+        <p id="gs-error" class="error-text" hidden></p>
+        <div class="modal-actions">
+          <button type="button" id="gs-cancel">Cancel</button>
+          <button type="submit" id="gs-apply">Apply</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog">
+      <h2 id="cf-title"></h2>
+      <p id="cf-message"></p>
+      <div class="modal-actions">
+        <button type="button" id="cf-cancel">Cancel</button>
+        <button type="button" id="cf-confirm" class="btn-danger">Confirm</button>
+      </div>
+    </dialog>
+    <dialog id="overmap-dialog">
+      <h2>Overmap</h2>
+      <p class="text-dim">
+        Click an empty cell to add a map. Click a map to select it, drag it to move — drop on
+        another map to swap. Click a name to rename it.
+      </p>
+      <div id="overmap-container">
+        <div id="overmap-surface">
+          <svg id="overmap-svg" width="100%" height="100%">
+            <defs>
+              <marker
+                id="overmap-arrow-end"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="8"
+                markerHeight="8"
+                orient="auto-start-reverse"
+              >
+                <path d="M 0 0 L 10 5 L 0 10 z" />
+              </marker>
+              <marker
+                id="overmap-arrow-start"
+                viewBox="0 0 10 10"
+                refX="1"
+                refY="5"
+                markerWidth="8"
+                markerHeight="8"
+                orient="auto-start-reverse"
+              >
+                <path d="M 10 0 L 0 5 L 10 10 z" />
+              </marker>
+            </defs>
+            <g id="overmap-connectors"></g>
+          </svg>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="overmap-delete-btn" class="btn-danger" hidden>Delete</button>
+        <button type="button" id="overmap-close-btn">Close</button>
+      </div>
+    </dialog>
+  </body>
+</html>

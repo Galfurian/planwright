@@ -1,0 +1,79 @@
+{
+  "format": "floorplan-editor-v3",
+  "font_size": 20,
+  "active": "floor0",
+  "maps": [
+    {
+      "name": "floor0",
+      "cols": 30,
+      "rows": 16,
+      "rooms": [
+        {
+          "id": 1,
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 6,
+          "label": "(A)\nLIVING\nROOM",
+          "description": "The formal gathering room: hearth, sofa.\nMargaret's chair."
+        },
+        {
+          "id": 2,
+          "x": 11,
+          "y": 0,
+          "w": 10,
+          "h": 6,
+          "label": "WEST GALLERY",
+          "description": ""
+        },
+        {
+          "id": 5,
+          "x": 1,
+          "y": 10,
+          "w": 8,
+          "h": 4,
+          "label": "(WW1)\nFORGE",
+          "description": ""
+        }
+      ],
+      "doors": [
+        {
+          "room_id": 1,
+          "edge": "right",
+          "offset": 2
+        }
+      ],
+      "segments": [],
+      "notes": [
+        {
+          "id": 3,
+          "x": 1,
+          "y": 8,
+          "text": "SOUTH ENTRANCE"
+        }
+      ],
+      "transitions": [
+        {
+          "id": 6,
+          "x": 25,
+          "y": 1,
+          "w": 1,
+          "h": 1,
+          "target": "garden",
+          "label": "side door"
+        }
+      ],
+      "zones": [
+        {
+          "id": 4,
+          "x": 0,
+          "y": 9,
+          "w": 21,
+          "h": 6,
+          "name": "WEST WING",
+          "description": "The working wing."
+        }
+      ]
+    }
+  ]
+}

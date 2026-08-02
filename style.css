@@ -1,0 +1,685 @@
+:root {
+  --bg: #141414;
+  --surface: #1c1c1c;
+  --panel: #232323;
+  --border: #333333;
+  --border2: #454545;
+  --accent: #c8f24e;
+  --text: #ececec;
+  --text2: #b5b5b5;
+  --text3: #7d7d7d;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Must match the (cellW, cellH) passed to buildGrid()/new Camera() in
+     app.js exactly — a rectangular baseline matching the desktop app's
+     own --cell-width/--cell-height defaults (13x24, verified in
+     src/planwright/app.py's argparse defaults), not derived from
+     project.fontSize. See this plan's Deviations section #6. */
+  --cell-w: 13px;
+  --cell-h: 24px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+/* The reset above zeroes every element's margin, which also strips the
+   browser's own `margin: auto` centering rule for <dialog>. Restored
+   here so every dialog in the app (shown via showModal()) centers in
+   the viewport instead of collapsing to its top-left corner. */
+dialog {
+  margin: auto;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 14px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+#toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+#toolbar h1 {
+  font-size: 16px;
+  letter-spacing: 2px;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-right: 8px;
+}
+
+.mode-row {
+  display: flex;
+  gap: 3px;
+}
+
+.mode-btn,
+.hbtn {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 6px 10px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: all 0.12s;
+}
+
+.mode-btn:hover,
+.hbtn:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.mode-btn.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border2);
+}
+
+#body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+#canvas-wrap {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  background: var(--bg);
+}
+
+#world-grid {
+  display: grid;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  background: var(--bg);
+  /* A non-inset box-shadow, not a border: it paints outside the box
+     without occupying layout space, so it cannot shift where cell
+     (0,0)'s content actually starts relative to this element's own
+     (0,0) anchor. A `border` here would push the grid's content inward
+     by its own width, disagreeing with what camera.worldToScreen(0, 0)
+     assumes sits exactly at (offsetX, offsetY). There is also
+     deliberately no `gap`: at 200 columns a mere 1px gap would drift
+     199px away from what the Camera's fixed cellW/cellH pitch expects.
+     Grid-line visuals live entirely inside each .cell's own box instead
+     (its outline, below), which paints without adding pixels. */
+  box-shadow: 0 0 0 1px var(--border2);
+}
+
+.cell {
+  display: grid;
+  place-items: center;
+  font-family: var(--mono);
+  font-size: calc(var(--cell-h) * 0.55);
+  font-weight: 600;
+  line-height: 1;
+  overflow: hidden;
+  user-select: none;
+  background: var(--bg);
+  color: var(--text);
+  /* Replaces #world-grid's removed `gap` as the visual grid line — an
+     outline is pure paint, entirely inside the cell's declared cellW x
+     cellH box (via the negative offset), so it cannot perturb the
+     Camera's pitch math. */
+  outline: 1px solid var(--border);
+  outline-offset: -1px;
+}
+
+.cell.k-door {
+  color: #ffc266;
+}
+
+.cell.k-text {
+  color: #92cdff;
+}
+
+.cell.k-transition {
+  color: #c678dd;
+  background: rgba(198, 120, 221, 0.15);
+  outline: 1px dashed rgba(198, 120, 221, 0.5);
+  outline-offset: -1px;
+}
+
+.cell.selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  background: #232b12;
+}
+
+.cell.preview {
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+  background: #1a200d;
+}
+
+#sidebar {
+  width: 280px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  padding: 12px;
+  overflow-y: auto;
+}
+
+#info-panel label {
+  display: block;
+  font-size: 11px;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 10px 0 4px;
+}
+
+#info-panel input,
+#info-panel textarea,
+#info-panel select {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 6px;
+  border-radius: 2px;
+}
+
+#info-panel textarea {
+  resize: vertical;
+  min-height: 4.5em;
+}
+
+.text-dim {
+  color: var(--text3);
+  font-size: 12px;
+}
+
+#status-bar {
+  padding: 6px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text2);
+  flex-shrink: 0;
+}
+
+dialog#grid-settings-dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  padding: 20px;
+  width: 360px;
+  font-family: var(--mono);
+}
+
+dialog#grid-settings-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+dialog#grid-settings-dialog h2 {
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+
+dialog#grid-settings-dialog fieldset {
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  margin-top: 12px;
+  padding: 10px 12px 14px;
+}
+
+dialog#grid-settings-dialog legend {
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding: 0 4px;
+}
+
+dialog#grid-settings-dialog .field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+dialog#grid-settings-dialog label {
+  display: block;
+  font-size: 11px;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 10px 0 4px;
+}
+
+dialog#grid-settings-dialog label.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: none;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+dialog#grid-settings-dialog input[type='number'] {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 13px;
+  padding: 6px;
+  border-radius: 2px;
+}
+
+#gs-area-preview {
+  margin-top: 8px;
+}
+
+.error-text {
+  color: #ff8080;
+  font-size: 12px;
+  margin-top: 8px;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.modal-actions button {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text2);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 6px 14px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.modal-actions button:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+#scale-ruler {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  pointer-events: none;
+}
+
+/* Scoped to :not([hidden]) for the same reason dialog#overmap-dialog's
+   display is scoped to [open]: an unconditional `display: flex` here
+   would override the browser's own `[hidden] { display: none }` rule
+   (author CSS beats user-agent CSS regardless of specificity), making
+   app.js's `scaleRuler.hidden = true/false` toggle silently do nothing. */
+#scale-ruler:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+#scale-ruler .ruler-bar {
+  height: 4px;
+  background: var(--text2);
+  border-left: 1px solid var(--text2);
+  border-right: 1px solid var(--text2);
+}
+
+#scale-ruler .ruler-label {
+  font-size: 11px;
+  color: var(--text2);
+  margin-top: 2px;
+  background: rgba(19, 22, 30, 0.85);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+details.file-menu {
+  position: relative;
+}
+
+details.file-menu > summary {
+  list-style: none;
+}
+
+details.file-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.file-menu[open] > summary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.file-menu-items {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 170px;
+  background: var(--panel);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.file-menu-items button {
+  background: transparent;
+  border: none;
+  color: var(--text2);
+  font-family: var(--mono);
+  font-size: 12px;
+  text-align: left;
+  padding: 6px 10px;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.file-menu-items button:hover,
+.file-menu-items button:focus-visible {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.file-menu-items button:disabled {
+  color: var(--text3);
+  cursor: not-allowed;
+}
+
+.file-menu-sep {
+  height: 1px;
+  background: var(--border2);
+  margin: 4px 0;
+}
+
+dialog#confirm-dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  padding: 20px;
+  width: 320px;
+  font-family: var(--mono);
+}
+
+dialog#confirm-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+dialog#confirm-dialog h2 {
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 10px;
+}
+
+dialog#confirm-dialog p {
+  font-size: 13px;
+  color: var(--text2);
+}
+
+.modal-actions button.btn-danger {
+  border-color: #ff8080;
+  color: #ff8080;
+}
+
+.modal-actions button.btn-danger:hover {
+  background: #2a1414;
+}
+
+#draft-badge {
+  margin-left: 10px;
+  color: var(--text3);
+  font-size: 11px;
+}
+
+.transition-area {
+  box-shadow: inset 0 0 0 9999px rgba(200, 150, 255, 0.16);
+}
+
+.cell.selected.transition-area {
+  outline-color: #c896ff;
+}
+
+.cell.warning-border {
+  outline: 1px dashed #ff8080;
+  outline-offset: -1px;
+}
+
+dialog#overmap-dialog {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border2);
+  border-radius: 6px;
+  padding: 20px;
+  width: min(760px, 90vw);
+  height: min(560px, 80vh);
+  font-family: var(--mono);
+}
+
+/* Scoped to [open]: an unconditional `display: flex` here would (like
+   the earlier #overmap-view/[hidden] bug) override the browser's own
+   `dialog:not([open]) { display: none }` rule — author-origin CSS beats
+   user-agent CSS for the same property regardless of specificity — so
+   the dialog would render permanently, ignoring showModal()/close()
+   entirely. Scoping to [open] means this only ever applies while the
+   dialog is actually shown, and only affects its *internal* layout
+   (stacking title/description/container/footer vertically). */
+dialog#overmap-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog#overmap-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+dialog#overmap-dialog h2 {
+  font-size: 14px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+dialog#overmap-dialog > .text-dim {
+  margin-bottom: 12px;
+}
+
+#overmap-container {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  background: var(--bg);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+}
+
+#overmap-surface {
+  position: relative;
+  /* Cards are positioned via inline grid-column/grid-row (set in
+     overmap-view.js), 1-indexed to match cardPixelOrigin()'s pixel math
+     in overmap-geometry.js — each track is exactly one card wide/tall
+     with `gap` between them, so grid line N sits at (N-1) * (card + gap)
+     pixels from this element's own padding-box origin. Dragging cards
+     and the empty-slot Add affordance switch to position: absolute
+     instead, positioned in that same pixel space (this element's
+     `position: relative` is their containing block), so both placement
+     systems agree on where a given world cell actually is. */
+  display: grid;
+  grid-auto-columns: var(--overmap-card-w);
+  grid-auto-rows: var(--overmap-card-h);
+  gap: var(--overmap-gap);
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent,
+      transparent calc(var(--overmap-card-w) - 1px),
+      var(--border2) calc(var(--overmap-card-w) - 1px),
+      var(--border2) var(--overmap-card-w)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent calc(var(--overmap-card-h) - 1px),
+      var(--border2) calc(var(--overmap-card-h) - 1px),
+      var(--border2) var(--overmap-card-h)
+    );
+  background-size:
+    calc(var(--overmap-card-w) + var(--overmap-gap)) 100%,
+    100% calc(var(--overmap-card-h) + var(--overmap-gap));
+}
+
+#overmap-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.overmap-card {
+  position: relative;
+  width: var(--overmap-card-w);
+  height: var(--overmap-card-h);
+  background: var(--panel);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  padding: 8px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  z-index: 1;
+}
+
+.overmap-card.dragging {
+  position: absolute;
+  z-index: 10;
+  cursor: grabbing;
+  border-color: var(--accent);
+}
+
+.overmap-card.active {
+  border-color: var(--accent);
+  background: #20280f;
+}
+
+.overmap-card.selected {
+  border-color: #ffc266;
+  box-shadow: inset 0 0 0 1px #ffc266;
+}
+
+.overmap-card-name {
+  font-size: 13px;
+  color: var(--text);
+  font-weight: 600;
+  cursor: text;
+  border-radius: 2px;
+}
+
+.overmap-card-name:hover {
+  outline: 1px dashed var(--text3);
+  outline-offset: 2px;
+}
+
+.overmap-card-name-input {
+  width: 100%;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  border-radius: 2px;
+  padding: 1px 3px;
+}
+
+.overmap-card-badge {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  color: #ff8080;
+}
+
+.overmap-empty-slot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--accent);
+  border-radius: 4px;
+  background: #10221c;
+  cursor: pointer;
+}
+
+.overmap-empty-slot button {
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  padding: 4px 12px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.overmap-connector {
+  fill: none;
+  stroke: var(--text3);
+  stroke-width: 2;
+}
+
+.overmap-connector-badge {
+  fill: var(--text2);
+  font-size: 10px;
+  font-family: var(--mono);
+}
