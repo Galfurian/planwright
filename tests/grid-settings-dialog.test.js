@@ -30,6 +30,7 @@ function buildDom() {
         <input id="square" type="checkbox" />
         <input id="meters" type="number" />
         <input id="showScale" type="checkbox" />
+        <input id="glyphScale" type="number" />
         <p id="error" hidden></p>
         <p id="area" hidden></p>
         <button type="button" id="cancel">Cancel</button>
@@ -52,6 +53,7 @@ function buildDom() {
       cellHeight: document.getElementById('cellHeight'),
       metersPerCell: document.getElementById('meters'),
       showScale: document.getElementById('showScale'),
+      glyphScale: document.getElementById('glyphScale'),
     },
   };
 }
@@ -78,6 +80,7 @@ describe('wireGridSettingsDialog', () => {
     expect(dom.fields.metersPerCell.value).toBe('');
     expect(dom.fields.showScale.checked).toBe(false);
     expect(dom.fields.showScale.disabled).toBe(true);
+    expect(dom.fields.glyphScale.value).toBe('0.55');
     expect(dom.squareCheckbox.checked).toBe(false); // 13 !== 24
   });
 
@@ -166,6 +169,23 @@ describe('wireGridSettingsDialog', () => {
     expect(dom.errorEl.textContent.length).toBeGreaterThan(0);
     expect(onApplied).not.toHaveBeenCalled();
     expect(editor.plan.cols).toBe(30); // unchanged
+  });
+
+  it('submitting a new glyphScale applies it', () => {
+    dom.openButton.click();
+    dom.fields.glyphScale.value = '0.9';
+    dom.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(editor.project.glyphScale).toBe(0.9);
+    expect(onApplied).toHaveBeenCalledTimes(1);
+  });
+
+  it('a glyphScale outside 0.2..2 is rejected, leaving it unchanged', () => {
+    dom.openButton.click();
+    dom.fields.glyphScale.value = '5';
+    dom.form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(dom.errorEl.hidden).toBe(false);
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(editor.project.glyphScale).toBe(0.55); // unchanged
   });
 
   it('Cancel closes the dialog without applying', () => {

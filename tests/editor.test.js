@@ -543,6 +543,7 @@ describe('exact undo/redo restoration (canvas size is no longer preserved-at-max
       cellHeight: 24,
       metersPerCell: null,
       showScale: false,
+      glyphScale: 0.55,
     });
     expect(result.ok).toBe(true);
     expect(editor.plan.cols).toBe(50);
@@ -563,6 +564,7 @@ describe('exact undo/redo restoration (canvas size is no longer preserved-at-max
       cellHeight: 22,
       metersPerCell: 2,
       showScale: true,
+      glyphScale: 0.8,
     });
     const after = editor.project.toDict();
     expect(editor.undo()).toBe(true);
@@ -573,6 +575,7 @@ describe('exact undo/redo restoration (canvas size is no longer preserved-at-max
     expect(editor.project.cellHeight).toBe(22);
     expect(editor.project.metersPerCell).toBe(2);
     expect(editor.project.showScale).toBe(true);
+    expect(editor.project.glyphScale).toBe(0.8);
   });
 });
 
@@ -585,6 +588,7 @@ describe('applyGridSettings', () => {
       cellHeight: 24,
       metersPerCell: null,
       showScale: false,
+      glyphScale: 0.55,
       ...overrides,
     };
   }
@@ -648,6 +652,26 @@ describe('applyGridSettings', () => {
     const result = editor.applyGridSettings(baseSettings({ showScale: 'yes' }));
     expect(result.ok).toBe(false);
     expect(editor.project.toDict()).toEqual(before);
+  });
+
+  it('applies a valid glyphScale', () => {
+    const project = Project.new(20, 10, 'floor0');
+    const editor = new Editor(project);
+    const result = editor.applyGridSettings(baseSettings({ glyphScale: 0.9 }));
+    expect(result.ok).toBe(true);
+    expect(editor.project.glyphScale).toBe(0.9);
+  });
+
+  it('rejects glyphScale outside 0.2..2, leaving the model untouched', () => {
+    const project = Project.new(20, 10, 'floor0');
+    const editor = new Editor(project);
+    const before = editor.project.toDict();
+    for (const bad of [0.1, 2.1, 0, -1, NaN]) {
+      const result = editor.applyGridSettings(baseSettings({ glyphScale: bad }));
+      expect(result.ok).toBe(false);
+    }
+    expect(editor.project.toDict()).toEqual(before);
+    expect(editor.undo()).toBe(false); // nothing was ever pushed
   });
 
   it('shrinking below existing content still succeeds, clamped by setCanvasSize', () => {

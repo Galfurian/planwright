@@ -47,6 +47,7 @@ export function wireGridSettingsDialog({
       editor.project.metersPerCell === null ? '' : String(editor.project.metersPerCell);
     fields.showScale.checked = editor.project.showScale;
     fields.showScale.disabled = fields.metersPerCell.value === '';
+    fields.glyphScale.value = String(editor.project.glyphScale);
     squareCheckbox.checked = editor.project.cellWidth === editor.project.cellHeight;
     errorEl.hidden = true;
     updateAreaPreview();
@@ -92,6 +93,7 @@ export function wireGridSettingsDialog({
       cellHeight: Number(fields.cellHeight.value),
       metersPerCell: metersRaw === '' ? null : Number(metersRaw),
       showScale: fields.showScale.checked,
+      glyphScale: Number(fields.glyphScale.value),
     });
     if (!result.ok) {
       errorEl.textContent = result.reason;

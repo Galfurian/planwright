@@ -475,12 +475,13 @@ describe('Project', () => {
 });
 
 describe('Project cell/scale settings', () => {
-  it('defaults cellWidth/cellHeight/metersPerCell/showScale on a new project', () => {
+  it('defaults cellWidth/cellHeight/metersPerCell/showScale/glyphScale on a new project', () => {
     const project = Project.new();
     expect(project.cellWidth).toBe(13);
     expect(project.cellHeight).toBe(24);
     expect(project.metersPerCell).toBeNull();
     expect(project.showScale).toBe(false);
+    expect(project.glyphScale).toBe(0.55);
   });
 
   it('round-trips non-default values through toDict/fromDict', () => {
@@ -489,11 +490,13 @@ describe('Project cell/scale settings', () => {
     project.cellHeight = 20;
     project.metersPerCell = 1.5;
     project.showScale = true;
+    project.glyphScale = 0.9;
     const restored = Project.fromDict(project.toDict());
     expect(restored.cellWidth).toBe(20);
     expect(restored.cellHeight).toBe(20);
     expect(restored.metersPerCell).toBe(1.5);
     expect(restored.showScale).toBe(true);
+    expect(restored.glyphScale).toBe(0.9);
   });
 
   it('defaults missing fields when loading an older-shaped payload', () => {
@@ -503,11 +506,13 @@ describe('Project cell/scale settings', () => {
     delete data.cell_height;
     delete data.meters_per_cell;
     delete data.show_scale;
+    delete data.glyph_scale;
     const restored = Project.fromDict(data);
     expect(restored.cellWidth).toBe(13);
     expect(restored.cellHeight).toBe(24);
     expect(restored.metersPerCell).toBeNull();
     expect(restored.showScale).toBe(false);
+    expect(restored.glyphScale).toBe(0.55);
   });
 
   it('normalizes showScale to false when loading show_scale:true with meters_per_cell:null', () => {

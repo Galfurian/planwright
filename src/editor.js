@@ -628,7 +628,7 @@ export class Editor {
    * cap-enforcement). Shrinking cols/rows below existing content is not
    * an error: plan.setCanvasSize's own clamp handles that by growing back
    * up to fit, exactly like it always has. */
-  applyGridSettings({ cols, rows, cellWidth, cellHeight, metersPerCell, showScale }) {
+  applyGridSettings({ cols, rows, cellWidth, cellHeight, metersPerCell, showScale, glyphScale }) {
     if (!Number.isInteger(cols) || cols < 1 || cols > MAX_CANVAS_DIMENSION) {
       return { ok: false, reason: `Columns must be between 1 and ${MAX_CANVAS_DIMENSION}.` };
     }
@@ -650,6 +650,14 @@ export class Editor {
     if (typeof showScale !== 'boolean') {
       return { ok: false, reason: 'Show scale must be true or false.' };
     }
+    if (
+      typeof glyphScale !== 'number' ||
+      !Number.isFinite(glyphScale) ||
+      glyphScale < 0.2 ||
+      glyphScale > 2
+    ) {
+      return { ok: false, reason: 'Text size must be between 0.2 and 2.' };
+    }
     this._pushUndo();
     this.plan.setCanvasSize(cols, rows);
     this.project.cellWidth = cellWidth;
@@ -660,6 +668,7 @@ export class Editor {
     // string like "yes" would (JS truthiness, not a real invariant check) —
     // the bug this line guards against.
     this.project.showScale = showScale && metersPerCell !== null;
+    this.project.glyphScale = glyphScale;
     this._dropNoopUndo();
     return { ok: true };
   }

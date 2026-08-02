@@ -838,6 +838,19 @@ export class FloorPlan {
 
 export const DEFAULT_FONT_SIZE = 18;
 
+// The web renderer's own knob, unrelated to fontSize above (which
+// exists purely to round-trip the desktop app's JSON field — the web
+// grid always renders at a fixed cellWidth/cellHeight, never derived
+// from fontSize). glyphScale is the fraction of cellHeight used as the
+// CSS font-size for every cell's glyph (walls, doors, room labels, free
+// text alike) — box-drawing wall characters only visually connect
+// across adjacent cells when the glyph is sized close to the cell
+// itself, which varies by font/OS/browser, hence a per-project,
+// user-tunable value rather than a hardcoded constant. 0.55 matches
+// the fixed ratio this project shipped with before it became
+// adjustable, so existing/loaded projects render unchanged by default.
+export const DEFAULT_GLYPH_SCALE = 0.55;
+
 export class Project {
   constructor({
     maps = [],
@@ -847,6 +860,7 @@ export class Project {
     cellHeight = 24,
     metersPerCell = null,
     showScale = false,
+    glyphScale = DEFAULT_GLYPH_SCALE,
   } = {}) {
     this.maps = maps;
     this.active = active;
@@ -855,6 +869,7 @@ export class Project {
     this.cellHeight = cellHeight;
     this.metersPerCell = metersPerCell;
     this.showScale = showScale;
+    this.glyphScale = glyphScale;
   }
 
   static new(cols = 80, rows = 24, name = 'floor0') {
@@ -1021,6 +1036,7 @@ export class Project {
       cell_height: this.cellHeight,
       meters_per_cell: this.metersPerCell,
       show_scale: this.showScale,
+      glyph_scale: this.glyphScale,
     };
   }
 
@@ -1073,6 +1089,7 @@ export class Project {
       cellHeight: Number(data.cell_height ?? 24),
       metersPerCell,
       showScale: Boolean(data.show_scale ?? false) && metersPerCell !== null,
+      glyphScale: Number(data.glyph_scale ?? DEFAULT_GLYPH_SCALE),
     });
     if (project.getMap(project.active) === null) {
       project.active = maps[0].name;

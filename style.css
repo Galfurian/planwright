@@ -16,6 +16,10 @@
      project.fontSize. See this plan's Deviations section #6. */
   --cell-w: 13px;
   --cell-h: 24px;
+  /* Matches model.js's DEFAULT_GLYPH_SCALE — a fallback only; app.js's
+     syncGeometry() sets the real value from project.glyphScale before
+     the first paint. */
+  --glyph-scale: 0.55;
 }
 
 *,
@@ -144,7 +148,7 @@ body {
   display: grid;
   place-items: center;
   font-family: var(--mono);
-  font-size: calc(var(--cell-h) * 0.55);
+  font-size: calc(var(--cell-h) * var(--glyph-scale));
   font-weight: 600;
   line-height: 1;
   overflow: hidden;
@@ -487,6 +491,10 @@ dialog#confirm-dialog p {
   outline-color: #c896ff;
 }
 
+.cell.transition-label {
+  color: #c896ff;
+}
+
 .cell.warning-border {
   outline: 1px dashed #ff8080;
   outline-offset: -1px;
@@ -539,19 +547,36 @@ dialog#overmap-dialog > .text-dim {
   background: var(--bg);
   border: 1px solid var(--border2);
   border-radius: 4px;
+  /* #overmap-surface has an explicit, often much-smaller-than-this-
+     panel size (just big enough for the current maps) — centering it
+     here keeps a small map layout visually centered in the panel
+     instead of pinned to the top-left corner. Still scrolls correctly
+     when the surface is larger than the panel: a flex item bigger than
+     its container simply overflows, same as it would un-centered. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 #overmap-surface {
   position: relative;
+  /* Never shrunk by #overmap-container's flex centering: it has an
+     explicit, pixel-exact size computed from the current maps
+     (overmap-view.js's render()), and flexbox's default flex-shrink:1
+     would otherwise compress it — and its CSS Grid tracks with it —
+     whenever the grid is larger than the visible panel. */
+  flex-shrink: 0;
   /* Cards are positioned via inline grid-column/grid-row (set in
      overmap-view.js), 1-indexed to match cardPixelOrigin()'s pixel math
      in overmap-geometry.js — each track is exactly one card wide/tall
      with `gap` between them, so grid line N sits at (N-1) * (card + gap)
-     pixels from this element's own padding-box origin. Dragging cards
-     and the empty-slot Add affordance switch to position: absolute
-     instead, positioned in that same pixel space (this element's
-     `position: relative` is their containing block), so both placement
-     systems agree on where a given world cell actually is. */
+     pixels from this element's own padding-box origin. The empty-slot
+     Add affordance uses position: absolute in that same pixel space
+     (this element's `position: relative` is its containing block); a
+     dragged card instead stays in normal grid flow and is only ever
+     visually offset via a paint-time transform (overmap-view.js), so
+     both placement systems still agree on where a given world cell
+     actually is. */
   display: grid;
   grid-auto-columns: var(--overmap-card-w);
   grid-auto-rows: var(--overmap-card-h);
@@ -622,7 +647,11 @@ dialog#overmap-dialog > .text-dim {
 }
 
 .overmap-card.dragging {
-  position: absolute;
+  /* Stays in normal CSS Grid flow (position: relative, from the base
+     rule) — only ever visually offset via a paint-time `transform`
+     (set in overmap-view.js), never removed from the grid's own
+     layout/track accounting. z-index still lifts it above sibling
+     cards and the connector SVG despite not being position: absolute. */
   z-index: 10;
   cursor: grabbing;
   border-color: var(--accent);

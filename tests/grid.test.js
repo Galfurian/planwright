@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { FloorPlan, MAX_CANVAS_DIMENSION } from '../src/model.js';
 import { Camera } from '../src/camera.js';
 import { buildGrid, redraw, attachPointerEvents, GridDimensionError } from '../src/grid.js';
+import { renderAscii } from '../src/render.js';
 
 describe('buildGrid', () => {
   it('creates one persistent cell per grid position, with data-x/data-y', () => {
@@ -308,5 +309,71 @@ describe('redraw: transition overlay', () => {
     plan.deleteTransition(spot.id);
     redraw(handle, plan);
     expect(handle.cells[1][1].className).not.toContain('transition-area');
+  });
+});
+
+describe('redraw: transition label overlay', () => {
+  it('draws a short label centered inside the transition, over otherwise-blank cells', () => {
+    const plan = new FloorPlan({ cols: 7, rows: 5 });
+    plan.addTransition(1, 1, 5, 3, 'other', 'hi');
+    const container = document.createElement('div');
+    const handle = buildGrid(container, 7, 5, 20, 20);
+    redraw(handle, plan);
+    // A 5-wide, 3-tall area starting at (1,1): a 2-char label centers
+    // horizontally at x=2 (floor((5-2)/2)=1, +1), vertically at y=2
+    // (floor((3-1)/2)=1, +1).
+    expect(handle.cells[2][2].textContent).toBe('h');
+    expect(handle.cells[2][3].textContent).toBe('i');
+    expect(handle.cells[2][2].className).toContain('transition-label');
+    expect(handle.cells[2][2].className).toContain('k-empty'); // underlying kind untouched
+  });
+
+  it('never overwrites a wall/door/room glyph already drawn in the area', () => {
+    const plan = new FloorPlan({ cols: 6, rows: 6 });
+    plan.addRoom(0, 0, 4, 4);
+    plan.addTransition(0, 0, 4, 4, 'other', 'X'); // covers the whole room, including its walls
+    const container = document.createElement('div');
+    const handle = buildGrid(container, 6, 6, 20, 20);
+    redraw(handle, plan);
+    const cell = handle.cells[0][0]; // the room's top-left corner
+    expect(cell.textContent).toBe('┌'); // wall glyph wins, label never shown here
+    expect(cell.className).not.toContain('transition-label');
+  });
+
+  it('a transition with no label draws no overlay text', () => {
+    const plan = new FloorPlan({ cols: 5, rows: 5 });
+    plan.addTransition(1, 1, 2, 2, 'other');
+    const container = document.createElement('div');
+    const handle = buildGrid(container, 5, 5, 20, 20);
+    redraw(handle, plan);
+    for (let y = 1; y <= 2; y++) {
+      for (let x = 1; x <= 2; x++) {
+        expect(handle.cells[y][x].className).not.toContain('transition-label');
+      }
+    }
+  });
+
+  it('a multi-line label is clipped to the transition’s own width/height', () => {
+    const plan = new FloorPlan({ cols: 6, rows: 6 });
+    plan.addTransition(0, 0, 2, 1, 'other', 'toolong\nsecond line');
+    const container = document.createElement('div');
+    const handle = buildGrid(container, 6, 6, 20, 20);
+    redraw(handle, plan);
+    // Only the first line survives (h=1), clipped to 2 chars (w=2).
+    expect(handle.cells[0][0].textContent).toBe('t');
+    expect(handle.cells[0][1].textContent).toBe('o');
+    for (let x = 0; x < 6; x++) {
+      for (let y = 1; y < 6; y++) {
+        expect(handle.cells[y][x].className).not.toContain('transition-label');
+      }
+    }
+  });
+
+  it('renderAscii/renderGrid stay completely unaffected by a transition label', () => {
+    const plan = new FloorPlan({ cols: 7, rows: 5 });
+    plan.addRoom(0, 0, 7, 4);
+    const before = renderAscii(plan);
+    plan.addTransition(1, 1, 3, 2, 'somewhere', 'label text');
+    expect(renderAscii(plan)).toBe(before);
   });
 });

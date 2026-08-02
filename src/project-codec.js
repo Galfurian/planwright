@@ -244,6 +244,15 @@ export function deserializeProject(text) {
   if ('show_scale' in payload && typeof payload.show_scale !== 'boolean') {
     throw new ProjectFormatError('"show_scale" must be a boolean.');
   }
+  if (
+    'glyph_scale' in payload &&
+    (typeof payload.glyph_scale !== 'number' ||
+      !Number.isFinite(payload.glyph_scale) ||
+      payload.glyph_scale < 0.2 ||
+      payload.glyph_scale > 2)
+  ) {
+    throw new ProjectFormatError('"glyph_scale" must be a number between 0.2 and 2.');
+  }
   if ('active' in payload && typeof payload.active !== 'string') {
     throw new ProjectFormatError('"active" must be a string.');
   }

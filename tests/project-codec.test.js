@@ -249,6 +249,27 @@ describe('cell size and scale field validation', () => {
     payload.show_scale = 'yes';
     expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
   });
+
+  it('accepts a valid glyph_scale', () => {
+    const payload = basePayload();
+    payload.glyph_scale = 0.9;
+    const project = deserializeProject(JSON.stringify(payload));
+    expect(project.glyphScale).toBe(0.9);
+  });
+
+  it('rejects glyph_scale outside 0.2..2', () => {
+    for (const bad of [0.1, 2.1, 0, -1]) {
+      const payload = basePayload();
+      payload.glyph_scale = bad;
+      expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+    }
+  });
+
+  it('rejects a non-number glyph_scale', () => {
+    const payload = basePayload();
+    payload.glyph_scale = '0.9';
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
 });
 
 describe('string and enum validation (every field the spec types as a string)', () => {

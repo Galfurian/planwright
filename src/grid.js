@@ -8,7 +8,7 @@
  */
 
 import { renderGrid } from './render.js';
-import { MAX_CANVAS_DIMENSION } from './model.js';
+import { MAX_CANVAS_DIMENSION, codePoints } from './model.js';
 
 export class GridDimensionError extends Error {}
 
@@ -60,6 +60,36 @@ function transitionOverlayCells(plan) {
   return cells;
 }
 
+/** Centered label text for each transition with a non-empty label,
+ * scoped to its own rect — an editor-only DOM overlay exactly like
+ * transitionOverlayCells's highlight above, computed fresh from
+ * plan.transitions and never touching render.js/renderGrid(). Mirrors
+ * render.js's labelLayout() (room-label centering), kept separate on
+ * purpose: baking this into renderGrid() would leak transition
+ * metadata into ASCII/Markdown export, which Task 3's regression test
+ * explicitly locks out. Only ever shown over an otherwise-blank cell —
+ * never overwrites a wall/door/room-label/note character already
+ * drawn there, same convention render.js's placeText() uses (checked
+ * where this is consumed, in redraw(), since renderGrid()'s own output
+ * is the only thing that knows what's "already drawn there"). */
+function transitionLabelChars(plan) {
+  const chars = new Map();
+  for (const spot of plan.transitions) {
+    if (!spot.label) continue;
+    const lines = spot.label.split('\n').slice(0, spot.h);
+    const startY = spot.y + Math.max(0, Math.floor((spot.h - lines.length) / 2));
+    lines.forEach((line, index) => {
+      const cps = codePoints(line).slice(0, spot.w);
+      const startX = spot.x + Math.max(0, Math.floor((spot.w - cps.length) / 2));
+      cps.forEach((char, dx) => {
+        if (char === ' ') return;
+        chars.set(`${startX + dx},${startY + index}`, char);
+      });
+    });
+  }
+  return chars;
+}
+
 /** Recompute the rendered grid and update only the cells whose character,
  * kind, selected, or preview state actually changed since the last call.
  * `selectionCells`/`previewCells` are Sets of `"x,y"` keys (see editor.js's
@@ -71,6 +101,7 @@ export function redraw(
 ) {
   const grid = renderGrid(plan);
   const transitionCells = transitionOverlayCells(plan);
+  const transitionLabels = transitionLabelChars(plan);
   if (handle.prevState === null) {
     handle.prevState = Array.from({ length: handle.rows }, () => new Array(handle.cols).fill(null));
   }
@@ -78,12 +109,19 @@ export function redraw(
     for (let x = 0; x < handle.cols; x++) {
       const [char, kind] = grid[y][x];
       const key = `${x},${y}`;
+      // A transition's label glyph only ever fills an otherwise-blank
+      // cell — never overwrites a wall/door/room-label/note character
+      // renderGrid() already placed there, matching render.js's own
+      // placeText() convention. `next.char` below is what's actually
+      // *displayed*, not necessarily plan/render.js's own output.
+      const labelChar = char === ' ' ? transitionLabels.get(key) : undefined;
       const next = {
-        char,
+        char: labelChar ?? char,
         kind,
         selected: selectionCells.has(key),
         preview: previewCells.has(key),
         transitionArea: transitionCells.has(key),
+        transitionLabel: labelChar !== undefined,
       };
       const prev = handle.prevState[y][x];
       if (
@@ -92,18 +130,20 @@ export function redraw(
         prev.kind === next.kind &&
         prev.selected === next.selected &&
         prev.preview === next.preview &&
-        prev.transitionArea === next.transitionArea
+        prev.transitionArea === next.transitionArea &&
+        prev.transitionLabel === next.transitionLabel
       ) {
         continue;
       }
       const cell = handle.cells[y][x];
-      cell.textContent = char === ' ' ? '' : char;
+      cell.textContent = next.char === ' ' ? '' : next.char;
       cell.className = [
         'cell',
         KIND_CLASS[kind],
         next.selected ? 'selected' : null,
         next.preview ? 'preview' : null,
         next.transitionArea ? 'transition-area' : null,
+        next.transitionLabel ? 'transition-label' : null,
       ]
         .filter(Boolean)
         .join(' ');

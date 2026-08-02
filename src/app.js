@@ -220,6 +220,10 @@ function syncBeforeUnloadListener() {
 function syncGeometry() {
   const plan = editor.plan;
   const proj = editor.project;
+  // Set on every call, not gated behind needsRebuild below: unlike
+  // cols/rows/cellWidth/cellHeight, a glyphScale-only change never
+  // needs the grid DOM rebuilt — just this custom property refreshed.
+  document.documentElement.style.setProperty('--glyph-scale', String(proj.glyphScale));
   const needsRebuild =
     gridHandle === null ||
     gridHandle.cols !== plan.cols ||
@@ -419,6 +423,7 @@ wireGridSettingsDialog({
     cellHeight: document.getElementById('gs-cell-h'),
     metersPerCell: document.getElementById('gs-meters'),
     showScale: document.getElementById('gs-show-scale'),
+    glyphScale: document.getElementById('gs-glyph-scale'),
   },
   editor,
   onApplied: () => {

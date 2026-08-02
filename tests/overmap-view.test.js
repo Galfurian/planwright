@@ -11,30 +11,31 @@ import {
 } from '../src/overmap-geometry.js';
 
 // jsdom performs no real layout, so getBoundingClientRect() always
-// returns zeros — but overmap-view.js's drag-start now measures the
-// card's live position via getBoundingClientRect() rather than
-// recomputing it from grid-track math (see cardOriginOnSurface's own
-// comment: that reimplementation-vs-reality mismatch is exactly what
+// returns zeros — but overmap-view.js's drag preview/drop now measures
+// live rendered positions via getBoundingClientRect() rather than
+// reconstructing them from grid-track math (see surfaceRelativeRect's
+// own comment: a reimplementation-vs-reality mismatch is exactly what
 // caused a real drag-start jump bug). This mock reproduces what a real
 // browser would report for the #overmap-surface CSS Grid layout
 // (style.css's #overmap-surface: grid-auto-columns/rows sized to
-// OVERMAP_CARD_WIDTH/HEIGHT, gap: OVERMAP_GRID_GAP) so drag tests keep
-// exercising the same pixel math a real browser would produce.
+// OVERMAP_CARD_WIDTH/HEIGHT, gap: OVERMAP_GRID_GAP), including a
+// dragging card's base grid position plus its live `transform:
+// translate(dx, dy)` offset — never position: absolute + left/top,
+// which the real implementation no longer uses either — so drag tests
+// keep exercising the same pixel math a real browser would produce.
 function mockGetBoundingClientRect() {
   Element.prototype.getBoundingClientRect = function () {
     if (this.id === 'overmap-surface') {
       return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     }
-    let x;
-    let y;
-    if (this.classList.contains('dragging')) {
-      x = parseFloat(this.style.left) || 0;
-      y = parseFloat(this.style.top) || 0;
-    } else {
-      const col = Number(this.style.gridColumn);
-      const row = Number(this.style.gridRow);
-      x = (col - 1) * (OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP);
-      y = (row - 1) * (OVERMAP_CARD_HEIGHT + OVERMAP_GRID_GAP);
+    const col = Number(this.style.gridColumn);
+    const row = Number(this.style.gridRow);
+    let x = (col - 1) * (OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP);
+    let y = (row - 1) * (OVERMAP_CARD_HEIGHT + OVERMAP_GRID_GAP);
+    const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(this.style.transform || '');
+    if (match !== null) {
+      x += Number(match[1]);
+      y += Number(match[2]);
     }
     return {
       left: x,

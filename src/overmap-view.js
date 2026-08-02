@@ -227,22 +227,21 @@ export function wireOvermapView({
     renderConnectors(project, currentCardRects(bounds));
   }
 
-  /** The card's current top-left, in #overmap-surface's own content-box
-   * coordinate space (i.e. what position: absolute + left/top would
-   * need to reproduce it exactly). Measured directly from the live,
-   * already-rendered layout via getBoundingClientRect() rather than
-   * recomputed from grid-track math — the two are supposed to agree,
-   * but re-deriving the same numbers a second, independent way is
-   * exactly what let a real mismatch between them go unnoticed: it
-   * made a dragged card jump the instant it switched from CSS Grid
-   * placement to position: absolute, since the drag math's *assumed*
-   * origin disagreed with where the card was actually rendered. */
-  function cardOriginOnSurface(card) {
-    const cardRect = card.getBoundingClientRect();
+  /** A card/slot's current box, in #overmap-surface's own content-box
+   * coordinate space — measured directly from the live, already-
+   * rendered layout via getBoundingClientRect() rather than recomputed
+   * from grid-track math. Used for both the live drag preview and the
+   * final drop calculation, so the dragged card is always positioned
+   * from where it visually, actually is, never from a reconstructed
+   * coordinate system that could disagree with reality. */
+  function surfaceRelativeRect(el) {
+    const elRect = el.getBoundingClientRect();
     const surfaceRect = surface.getBoundingClientRect();
     return {
-      x: cardRect.left - surfaceRect.left + surface.scrollLeft,
-      y: cardRect.top - surfaceRect.top + surface.scrollTop,
+      x: elRect.left - surfaceRect.left,
+      y: elRect.top - surfaceRect.top,
+      width: elRect.width,
+      height: elRect.height,
     };
   }
 
@@ -250,15 +249,12 @@ export function wireOvermapView({
     if (dragState !== null) return;
     const card = event.target.closest('.overmap-card');
     if (card === null) return;
-    const origin = cardOriginOnSurface(card);
     dragState = {
       name: card.dataset.mapName,
       pointerId: event.pointerId,
       cardEl: card,
       startClientX: event.clientX,
       startClientY: event.clientY,
-      originX: origin.x,
-      originY: origin.y,
       dragging: false,
     };
     surface.setPointerCapture(event.pointerId);
@@ -273,17 +269,23 @@ export function wireOvermapView({
       dragState.dragging = true;
       dragState.cardEl.classList.add('dragging');
     }
-    const x = dragState.originX + dx;
-    const y = dragState.originY + dy;
-    dragState.cardEl.style.left = `${x}px`;
-    dragState.cardEl.style.top = `${y}px`;
+    // A pure paint-time offset from wherever the card already, truly
+    // is — never removed from CSS Grid flow, so there's no coordinate
+    // system to reconstruct and no way for this to disagree with the
+    // card's real position (unlike the previous position: absolute +
+    // left/top approach, which took the card out of Grid's implicit-
+    // track accounting entirely — able to shift how the grid laid out
+    // its *remaining* tracks against the surface's fixed size, an
+    // effect that scaled with how far the dragged card's own grid
+    // line was from the rest, exactly matching the reported bug).
+    dragState.cardEl.style.transform = `translate(${dx}px, ${dy}px)`;
     const bounds = computeOvermapBounds(editor.project);
-    renderConnectors(editor.project, currentCardRects(bounds), dragState.name, {
-      x,
-      y,
-      width: OVERMAP_CARD_WIDTH,
-      height: OVERMAP_CARD_HEIGHT,
-    });
+    renderConnectors(
+      editor.project,
+      currentCardRects(bounds),
+      dragState.name,
+      surfaceRelativeRect(dragState.cardEl),
+    );
   });
 
   surface.addEventListener('pointerup', (event) => {
@@ -296,14 +298,8 @@ export function wireOvermapView({
       render();
       return;
     }
-    const dx = event.clientX - state.startClientX;
-    const dy = event.clientY - state.startClientY;
-    const finalX = state.originX + dx;
-    const finalY = state.originY + dy;
-    const cell = pixelToDisplayCell(
-      finalX + OVERMAP_CARD_WIDTH / 2,
-      finalY + OVERMAP_CARD_HEIGHT / 2,
-    );
+    const rect = surfaceRelativeRect(state.cardEl);
+    const cell = pixelToDisplayCell(rect.x + rect.width / 2, rect.y + rect.height / 2);
     let changed = false;
     if (cell !== null) {
       const bounds = computeOvermapBounds(editor.project);
@@ -315,6 +311,7 @@ export function wireOvermapView({
         changed = editor.swapMaps(state.name, occupant.name);
       }
     }
+    state.cardEl.style.transform = ''; // render() rebuilds regardless, but tidy either way
     render(); // commits the new position(s), or (rejected/no valid cell) snaps back
     if (changed) onChange();
   });
