@@ -556,24 +556,34 @@ dialog#overmap-dialog > .text-dim {
   grid-auto-columns: var(--overmap-card-w);
   grid-auto-rows: var(--overmap-card-h);
   gap: var(--overmap-gap);
+  /* The gap is baked directly into each gradient's own stops (an extra
+     transparent segment from card-w to card-w+gap) rather than drawn
+     via background-size stretching a card-w-natural-period gradient —
+     background-size would scale the *whole* gradient uniformly,
+     dragging the line drawn at its last stop (originally right at the
+     card/gap boundary) out to the far edge of the stretched tile,
+     i.e. right where the *next* card starts rather than where this
+     one ends. That mismatch is what made every card look pinned to
+     the bottom-right of its visually-perceived cell. */
   background-image:
     repeating-linear-gradient(
       to right,
       transparent,
       transparent calc(var(--overmap-card-w) - 1px),
       var(--border2) calc(var(--overmap-card-w) - 1px),
-      var(--border2) var(--overmap-card-w)
+      var(--border2) var(--overmap-card-w),
+      transparent var(--overmap-card-w),
+      transparent calc(var(--overmap-card-w) + var(--overmap-gap))
     ),
     repeating-linear-gradient(
       to bottom,
       transparent,
       transparent calc(var(--overmap-card-h) - 1px),
       var(--border2) calc(var(--overmap-card-h) - 1px),
-      var(--border2) var(--overmap-card-h)
+      var(--border2) var(--overmap-card-h),
+      transparent var(--overmap-card-h),
+      transparent calc(var(--overmap-card-h) + var(--overmap-gap))
     );
-  background-size:
-    calc(var(--overmap-card-w) + var(--overmap-gap)) 100%,
-    100% calc(var(--overmap-card-h) + var(--overmap-gap));
 }
 
 #overmap-svg {
@@ -589,6 +599,18 @@ dialog#overmap-dialog > .text-dim {
   position: relative;
   width: var(--overmap-card-w);
   height: var(--overmap-card-h);
+  /* Explicit, not left to the `normal` default: a grid item with a
+     definite width/height (as this has) does NOT stretch to fill its
+     grid area by default regardless of what `normal` would otherwise
+     resolve to — an explicit `stretch` is what actually forces it flush
+     against its cell. Irrelevant once .dragging switches this to
+     position: absolute (out of grid flow entirely), so harmless there. */
+  justify-self: stretch;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   background: var(--panel);
   border: 1px solid var(--border2);
   border-radius: 4px;
@@ -617,9 +639,13 @@ dialog#overmap-dialog > .text-dim {
 }
 
 .overmap-card-name {
+  width: 100%;
   font-size: 13px;
   color: var(--text);
   font-weight: 600;
+  text-align: center;
+  overflow-wrap: break-word;
+  word-break: break-word;
   cursor: text;
   border-radius: 2px;
 }
@@ -634,6 +660,7 @@ dialog#overmap-dialog > .text-dim {
   font-family: var(--mono);
   font-size: 13px;
   font-weight: 600;
+  text-align: center;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--accent);
@@ -646,6 +673,7 @@ dialog#overmap-dialog > .text-dim {
   margin-top: 4px;
   font-size: 10px;
   color: #ff8080;
+  text-align: center;
 }
 
 .overmap-empty-slot {

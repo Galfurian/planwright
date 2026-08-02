@@ -227,15 +227,30 @@ export function wireOvermapView({
     renderConnectors(project, currentCardRects(bounds));
   }
 
-  function cardOriginFromGrid(card) {
-    return cardPixelOrigin(Number(card.style.gridColumn), Number(card.style.gridRow));
+  /** The card's current top-left, in #overmap-surface's own content-box
+   * coordinate space (i.e. what position: absolute + left/top would
+   * need to reproduce it exactly). Measured directly from the live,
+   * already-rendered layout via getBoundingClientRect() rather than
+   * recomputed from grid-track math — the two are supposed to agree,
+   * but re-deriving the same numbers a second, independent way is
+   * exactly what let a real mismatch between them go unnoticed: it
+   * made a dragged card jump the instant it switched from CSS Grid
+   * placement to position: absolute, since the drag math's *assumed*
+   * origin disagreed with where the card was actually rendered. */
+  function cardOriginOnSurface(card) {
+    const cardRect = card.getBoundingClientRect();
+    const surfaceRect = surface.getBoundingClientRect();
+    return {
+      x: cardRect.left - surfaceRect.left + surface.scrollLeft,
+      y: cardRect.top - surfaceRect.top + surface.scrollTop,
+    };
   }
 
   surface.addEventListener('pointerdown', (event) => {
     if (dragState !== null) return;
     const card = event.target.closest('.overmap-card');
     if (card === null) return;
-    const origin = cardOriginFromGrid(card);
+    const origin = cardOriginOnSurface(card);
     dragState = {
       name: card.dataset.mapName,
       pointerId: event.pointerId,

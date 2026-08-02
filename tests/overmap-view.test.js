@@ -4,7 +4,48 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Project } from '../src/model.js';
 import { Editor } from '../src/editor.js';
 import { wireOvermapView } from '../src/overmap-view.js';
-import { OVERMAP_CARD_WIDTH, OVERMAP_GRID_GAP } from '../src/overmap-geometry.js';
+import {
+  OVERMAP_CARD_WIDTH,
+  OVERMAP_CARD_HEIGHT,
+  OVERMAP_GRID_GAP,
+} from '../src/overmap-geometry.js';
+
+// jsdom performs no real layout, so getBoundingClientRect() always
+// returns zeros — but overmap-view.js's drag-start now measures the
+// card's live position via getBoundingClientRect() rather than
+// recomputing it from grid-track math (see cardOriginOnSurface's own
+// comment: that reimplementation-vs-reality mismatch is exactly what
+// caused a real drag-start jump bug). This mock reproduces what a real
+// browser would report for the #overmap-surface CSS Grid layout
+// (style.css's #overmap-surface: grid-auto-columns/rows sized to
+// OVERMAP_CARD_WIDTH/HEIGHT, gap: OVERMAP_GRID_GAP) so drag tests keep
+// exercising the same pixel math a real browser would produce.
+function mockGetBoundingClientRect() {
+  Element.prototype.getBoundingClientRect = function () {
+    if (this.id === 'overmap-surface') {
+      return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    }
+    let x;
+    let y;
+    if (this.classList.contains('dragging')) {
+      x = parseFloat(this.style.left) || 0;
+      y = parseFloat(this.style.top) || 0;
+    } else {
+      const col = Number(this.style.gridColumn);
+      const row = Number(this.style.gridRow);
+      x = (col - 1) * (OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP);
+      y = (row - 1) * (OVERMAP_CARD_HEIGHT + OVERMAP_GRID_GAP);
+    }
+    return {
+      left: x,
+      top: y,
+      right: x + OVERMAP_CARD_WIDTH,
+      bottom: y + OVERMAP_CARD_HEIGHT,
+      width: OVERMAP_CARD_WIDTH,
+      height: OVERMAP_CARD_HEIGHT,
+    };
+  };
+}
 
 function buildDom() {
   document.body.innerHTML = `
@@ -28,6 +69,7 @@ function buildDom() {
   window.HTMLElement.prototype.setPointerCapture = function () {};
   window.HTMLElement.prototype.releasePointerCapture = function () {};
   Element.prototype.scrollIntoView = function () {}; // jsdom doesn't implement it
+  mockGetBoundingClientRect();
   return {
     dialog: document.getElementById('overmap-dialog'),
     surface: document.getElementById('overmap-surface'),
