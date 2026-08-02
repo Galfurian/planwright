@@ -229,14 +229,57 @@ export function labelLayout(room) {
   return placements;
 }
 
+/** Places `line` starting at (x, y), overwriting whatever was there —
+ * except the line's *own* space characters, which are skipped so a
+ * label with gaps doesn't blank out unrelated content it merely passes
+ * over. It does NOT check what's already in the target cell: for rooms
+ * this never matters (labelLayout()'s own -2 inset keeps a label
+ * geometrically off the room's border, so it can never reach a wall
+ * cell in the first place) and for notes, overwriting is simply
+ * correct — a note dropped on a cell is expected to show its own text
+ * there. transitionLabelLayout()'s own placements, below, deliberately
+ * do NOT go through this function for exactly that reason. */
 function placeText(grid, x, y, line) {
   const rows = grid.length;
   const cols = rows ? grid[0].length : 0;
   if (!(y >= 0 && y < rows)) return;
   codePoints(line).forEach((char, dx) => {
-    if (char === ' ') return; // do not blank out walls underneath
+    if (char === ' ') return;
     const xx = x + dx;
     if (xx >= 0 && xx < cols) grid[y][xx] = [char, KIND_TEXT];
+  });
+}
+
+/** Return [x, y, line] placements for a transition's label, centered
+ * inside its own rect — same shape as labelLayout() above, but without
+ * word-wrap (a transition's label is short, free-form editor metadata,
+ * not a room name), just newline-splitting, clipping, and centering. */
+export function transitionLabelLayout(spot) {
+  if (!spot.label) return [];
+  const lines = spot.label.split('\n').slice(0, spot.h);
+  const startY = spot.y + Math.max(0, Math.floor((spot.h - lines.length) / 2));
+  const placements = [];
+  lines.forEach((line, index) => {
+    const clippedCps = codePoints(line).slice(0, spot.w);
+    const clipped = clippedCps.join('');
+    const startX = spot.x + Math.max(0, Math.floor((spot.w - clippedCps.length) / 2));
+    placements.push([startX, startY + index, clipped]);
+  });
+  return placements;
+}
+
+/** Like placeText(), but skips any cell that isn't already blank —
+ * unlike a room label or a note, a transition very often deliberately
+ * covers real structure (a doorway, a stretch of wall) that its label
+ * shouldn't blot out; the label only fills in the gaps. */
+function placeTextOverBlankOnly(grid, x, y, line) {
+  const rows = grid.length;
+  const cols = rows ? grid[0].length : 0;
+  if (!(y >= 0 && y < rows)) return;
+  codePoints(line).forEach((char, dx) => {
+    if (char === ' ') return;
+    const xx = x + dx;
+    if (xx >= 0 && xx < cols && grid[y][xx][0] === ' ') grid[y][xx] = [char, KIND_TEXT];
   });
 }
 
@@ -266,6 +309,11 @@ export function renderGrid(plan) {
   }
   for (const note of plan.notes) {
     note.lines().forEach((line, dy) => placeText(grid, note.x, note.y + dy, line));
+  }
+  for (const spot of plan.transitions) {
+    for (const [x, y, line] of transitionLabelLayout(spot)) {
+      placeTextOverBlankOnly(grid, x, y, line);
+    }
   }
   return grid;
 }

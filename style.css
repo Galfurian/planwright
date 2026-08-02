@@ -491,10 +491,6 @@ dialog#confirm-dialog p {
   outline-color: #c896ff;
 }
 
-.cell.transition-label {
-  color: #c896ff;
-}
-
 .cell.warning-border {
   outline: 1px dashed #ff8080;
   outline-offset: -1px;

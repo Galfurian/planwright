@@ -28,13 +28,16 @@ export class DocumentState {
     return new DocumentState(stem || DEFAULT_STEM);
   }
 
-  /** Export path for the active map; single-map projects keep `<stem>`. */
-  exportName(project, suffix) {
+  /** Export path for `plan` (the active map by default — pass one
+   * explicitly to export a *different* map without switching to it
+   * first, e.g. document-controller.js's exportMarkdownAll). Single-map
+   * projects keep `<stem>`. */
+  exportName(project, suffix, plan = project.activeMap) {
     if (project.maps.length === 1) return `${this.stem}${suffix}`;
-    return `${this.stem}.${project.activeMap.name}${suffix}`;
+    return `${this.stem}.${plan.name}${suffix}`;
   }
 
-  markdownTitle(project) {
-    return `${this.stem} — ${project.activeMap.name}`;
+  markdownTitle(project, plan = project.activeMap) {
+    return `${this.stem} — ${plan.name}`;
   }
 }

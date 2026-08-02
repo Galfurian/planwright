@@ -114,3 +114,18 @@ describe('optional scale line', () => {
     expect(markdownExport(project, documentState).content).not.toContain('Scale:');
   });
 });
+
+describe('markdownExport with an explicit plan', () => {
+  it('exports a non-active map without switching to it', () => {
+    const project = Project.new(6, 4, 'floor0');
+    project.addMap('garden', 6, 4);
+    const garden = project.getMap('garden');
+    garden.addRoom(0, 0, 4, 3, '(A)\nGARDEN ROOM');
+    const documentState = new DocumentState('estate');
+    const { filename, content } = markdownExport(project, documentState, garden);
+    expect(filename).toBe('estate.garden.md');
+    expect(content).toContain('# estate — garden');
+    expect(content).toContain('GARDEN ROOM');
+    expect(project.active).toBe('floor0'); // untouched
+  });
+});

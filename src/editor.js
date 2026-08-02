@@ -403,7 +403,7 @@ export class Editor {
     const toggled = this.plan.toggleDoor(x, y);
     if (!toggled) {
       this.history.takeLast();
-      this.lastOutcome = 'Doors go on a room wall, not open floor.';
+      this.lastOutcome = 'Doors go on a wall, not open floor.';
     }
   }
 

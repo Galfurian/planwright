@@ -214,6 +214,16 @@ describe('DOOR mode', () => {
     editor.pointerDown(0, 2); // same cell again removes it
     expect(editor.plan.doors.length).toBe(0);
   });
+
+  it('toggles a door on a standalone wall segment too', () => {
+    const project = Project.new(10, 10, 'floor0');
+    const segment = project.activeMap.addSegment(1, 1, 6, 1);
+    const editor = new Editor(project);
+    editor.setMode(MODE_DOOR);
+    editor.pointerDown(3, 1);
+    expect(editor.plan.doors.length).toBe(1);
+    expect(editor.plan.doors[0].segment_id).toBe(segment.id);
+  });
 });
 
 describe('TEXT mode', () => {

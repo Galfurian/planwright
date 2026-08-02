@@ -166,7 +166,7 @@ describe('structural validation of persisted objects', () => {
     expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
   });
 
-  it('rejects an unknown field on a door (no optional fields at all)', () => {
+  it('rejects an unknown field on a door', () => {
     const payload = basePayload({
       rooms: [{ id: 1, x: 0, y: 0, w: 5, h: 5, label: '', description: '' }],
       doors: [{ room_id: 1, edge: 'top', offset: 1, extra: true }],
@@ -177,6 +177,42 @@ describe('structural validation of persisted objects', () => {
   it('rejects a door missing a required field', () => {
     const payload = basePayload({
       doors: [{ room_id: 1, edge: 'top' }], // no offset
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('accepts a segment-anchored door (no edge)', () => {
+    const payload = basePayload({
+      segments: [{ id: 1, x1: 0, y1: 0, x2: 5, y2: 0 }],
+      doors: [{ segment_id: 1, offset: 2 }],
+    });
+    const project = deserializeProject(JSON.stringify(payload));
+    const door = project.activeMap.doors[0];
+    expect(door.segment_id).toBe(1);
+    expect(door.room_id).toBeNull();
+    expect(door.edge).toBeNull();
+  });
+
+  it('rejects a door with neither room_id nor segment_id', () => {
+    const payload = basePayload({
+      doors: [{ offset: 1 }],
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('rejects a door with both room_id and segment_id', () => {
+    const payload = basePayload({
+      rooms: [{ id: 1, x: 0, y: 0, w: 5, h: 5, label: '', description: '' }],
+      segments: [{ id: 2, x1: 0, y1: 0, x2: 5, y2: 0 }],
+      doors: [{ room_id: 1, segment_id: 2, edge: 'top', offset: 1 }],
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('rejects a segment-anchored door that also declares an edge', () => {
+    const payload = basePayload({
+      segments: [{ id: 1, x1: 0, y1: 0, x2: 5, y2: 0 }],
+      doors: [{ segment_id: 1, edge: 'top', offset: 1 }],
     });
     expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
   });

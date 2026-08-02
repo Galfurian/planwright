@@ -10,6 +10,7 @@ function fakeFileIO(overrides = {}) {
     openProject: vi.fn(async () => null),
     saveProject: vi.fn(async () => null),
     downloadOrPickSave: vi.fn(async () => null),
+    exportManyToDirectory: vi.fn(async () => null),
     ...overrides,
   };
 }
@@ -301,6 +302,48 @@ describe('export', () => {
     const { controller } = buildController({ fileIO });
     expect(await controller.exportAscii()).toBe(false);
     expect(controller.status).toBe('');
+  });
+
+  it('exportMarkdownAll exports every map in one call, never touching fileHandle/documentState/dirty', async () => {
+    const fileIO = fakeFileIO({
+      exportManyToDirectory: vi.fn(async (entries) => ({ kind: 'written', count: entries.length })),
+    });
+    const { editor, controller } = buildController({ fileIO });
+    editor.project.addMap('garden', 10, 10, { overmapCol: 1, overmapRow: 0 });
+    editor.plan.addRoom(0, 0, 5, 4);
+    controller.refreshDirty();
+    const dirtyBefore = controller.dirty;
+    const handleBefore = controller.fileHandle;
+    const stateBefore = controller.documentState;
+    expect(await controller.exportMarkdownAll()).toBe(true);
+    expect(fileIO.exportManyToDirectory).toHaveBeenCalledTimes(1);
+    const entries = fileIO.exportManyToDirectory.mock.calls[0][0];
+    expect(entries.length).toBe(2);
+    expect(entries.map((entry) => entry.filename).sort()).toEqual([
+      'floorplan.floor0.md',
+      'floorplan.garden.md',
+    ]);
+    expect(controller.dirty).toBe(dirtyBefore);
+    expect(controller.fileHandle).toBe(handleBefore);
+    expect(controller.documentState).toBe(stateBefore);
+    expect(editor.project.active).toBe('floor0'); // never switched
+  });
+
+  it('exportMarkdownAll resolves false on cancellation, without setting a status message', async () => {
+    const fileIO = fakeFileIO({ exportManyToDirectory: vi.fn(async () => null) });
+    const { controller } = buildController({ fileIO });
+    expect(await controller.exportMarkdownAll()).toBe(false);
+    expect(controller.status).toBe('');
+  });
+
+  it('exportMarkdownAll reports the map count in its status message', async () => {
+    const fileIO = fakeFileIO({
+      exportManyToDirectory: vi.fn(async (entries) => ({ kind: 'written', count: entries.length })),
+    });
+    const { editor, controller } = buildController({ fileIO });
+    editor.project.addMap('garden', 10, 10, { overmapCol: 1, overmapRow: 0 });
+    await controller.exportMarkdownAll();
+    expect(controller.status).toBe('Exported 2 maps to Markdown');
   });
 });
 

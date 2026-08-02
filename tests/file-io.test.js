@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { openProject, saveProject, downloadOrPickSave } from '../src/file-io.js';
+import {
+  openProject,
+  saveProject,
+  downloadOrPickSave,
+  exportManyToDirectory,
+} from '../src/file-io.js';
 
 function fakeFileHandle({ name, content = '' }) {
   const handle = {
@@ -31,6 +36,18 @@ function abortError() {
   return new DOMException('The user aborted a request.', 'AbortError');
 }
 
+function fakeDirectoryHandle() {
+  const files = new Map();
+  return {
+    files,
+    async getFileHandle(name, { create } = {}) {
+      if (!create && !files.has(name)) throw new Error(`No such file: ${name}`);
+      if (!files.has(name)) files.set(name, fakeFileHandle({ name }));
+      return files.get(name);
+    },
+  };
+}
+
 if (typeof URL.createObjectURL === 'undefined') {
   URL.createObjectURL = vi.fn(() => 'blob:mock');
   URL.revokeObjectURL = vi.fn();
@@ -49,6 +66,7 @@ describe('file-io.js', () => {
   afterEach(() => {
     delete window.showOpenFilePicker;
     delete window.showSaveFilePicker;
+    delete window.showDirectoryPicker;
     document.body.innerHTML = '';
     vi.restoreAllMocks();
   });
@@ -161,6 +179,56 @@ describe('file-io.js', () => {
         throw abortError();
       });
       expect(await downloadOrPickSave('estate.txt', 'x', 'text/plain')).toBeNull();
+    });
+  });
+
+  describe('exportManyToDirectory', () => {
+    it('native path: writes every entry into the chosen directory, no per-file prompt', async () => {
+      const dirHandle = fakeDirectoryHandle();
+      window.showDirectoryPicker = vi.fn(async () => dirHandle);
+      const entries = [
+        { filename: 'estate.floor0.md', content: 'floor0 content' },
+        { filename: 'estate.garden.md', content: 'garden content' },
+      ];
+      const result = await exportManyToDirectory(entries);
+      expect(result).toEqual({ kind: 'written', count: 2 });
+      expect(window.showDirectoryPicker).toHaveBeenCalledTimes(1);
+      expect(dirHandle.files.get('estate.floor0.md').writes).toEqual(['floor0 content']);
+      expect(dirHandle.files.get('estate.garden.md').writes).toEqual(['garden content']);
+    });
+
+    it('returns null when the directory picker is cancelled, writing nothing', async () => {
+      window.showDirectoryPicker = vi.fn(async () => {
+        throw abortError();
+      });
+      expect(await exportManyToDirectory([{ filename: 'a.md', content: 'x' }])).toBeNull();
+    });
+
+    it('propagates a non-AbortError picker failure', async () => {
+      window.showDirectoryPicker = vi.fn(async () => {
+        throw new Error('disk exploded');
+      });
+      await expect(exportManyToDirectory([{ filename: 'a.md', content: 'x' }])).rejects.toThrow(
+        'disk exploded',
+      );
+    });
+
+    it('fallback path: downloads every entry individually when there is no directory picker', async () => {
+      const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      const entries = [
+        { filename: 'a.md', content: 'x' },
+        { filename: 'b.md', content: 'y' },
+      ];
+      const result = await exportManyToDirectory(entries);
+      expect(result).toEqual({ kind: 'downloaded', count: 2 });
+      expect(clickSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('an empty entry list resolves without opening a picker at all', async () => {
+      window.showDirectoryPicker = vi.fn(async () => fakeDirectoryHandle());
+      const result = await exportManyToDirectory([]);
+      expect(result).toEqual({ kind: 'written', count: 0 });
+      expect(window.showDirectoryPicker).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -130,14 +130,25 @@ export class Room extends RectBounds {
   }
 }
 
+/** A door is anchored to exactly one of a room's edge (existing) or a
+ * standalone wall segment (new) — `offset` means "how far along that
+ * anchor," in each case recomputed fresh from the anchor's *current*
+ * position/cells() every time doorCell() is called, so a door never
+ * needs its own position updated when its room/segment moves. A
+ * segment-anchored door has no `edge`: a WallSegment is a straight
+ * line, not a rectangle with four named sides. */
 export class Door {
-  constructor({ room_id, edge, offset }) {
+  constructor({ room_id = null, edge = null, segment_id = null, offset }) {
     this.room_id = room_id;
     this.edge = edge;
+    this.segment_id = segment_id;
     this.offset = offset;
   }
 
   toDict() {
+    if (this.segment_id !== null) {
+      return { segment_id: this.segment_id, offset: this.offset };
+    }
     return { room_id: this.room_id, edge: this.edge, offset: this.offset };
   }
 }
@@ -370,6 +381,9 @@ export class FloorPlan {
     if (kind === 'room') {
       this.doors = this.doors.filter((door) => door.room_id !== objId);
     }
+    if (kind === 'segment') {
+      this.doors = this.doors.filter((door) => door.segment_id !== objId);
+    }
     this._touch();
   }
 
@@ -499,6 +513,9 @@ export class FloorPlan {
           y: obj.y1 - minY,
           x2: obj.x2 - minX,
           y2: obj.y2 - minY,
+          doors: this.doors
+            .filter((door) => door.segment_id === obj.id)
+            .map((door) => ({ offset: door.offset })),
         });
       } else {
         payload.push({
@@ -529,6 +546,9 @@ export class FloorPlan {
         created.push(['room', room.id]);
       } else if (entry.kind === 'segment') {
         const segment = this.addSegment(x + entry.x, y + entry.y, x + entry.x2, y + entry.y2);
+        for (const door of entry.doors ?? []) {
+          this.doors.push(new Door({ segment_id: segment.id, offset: door.offset }));
+        }
         created.push(['segment', segment.id]);
       } else {
         const zone = this.addZone(x + entry.x, y + entry.y, entry.w, entry.h, entry.name ?? '');
@@ -550,12 +570,18 @@ export class FloorPlan {
   // ---------------------------------------------------------------- doors
 
   doorCell(door) {
+    if (door.segment_id !== null) {
+      const segment = this.getSegment(door.segment_id);
+      if (segment === null) return null;
+      return segment.cells()[door.offset] ?? null;
+    }
     const room = this.getRoom(door.room_id);
     if (room === null) return null;
     return room.doorCell(door.edge, door.offset);
   }
 
-  /** Add a door on a room wall at (x, y), or remove the door already there. */
+  /** Add a door on a room wall or a standalone wall segment at (x, y), or
+   * remove the door already there. */
   toggleDoor(x, y) {
     for (const door of this.doors) {
       const cell = this.doorCell(door);
@@ -570,6 +596,14 @@ export class FloorPlan {
       if (hit !== null) {
         const [edge, offset] = hit;
         this.doors.push(new Door({ room_id: room.id, edge, offset }));
+        this._touch();
+        return true;
+      }
+    }
+    for (const segment of this.segments) {
+      const offset = segment.cells().findIndex(([cx, cy]) => cx === x && cy === y);
+      if (offset !== -1) {
+        this.doors.push(new Door({ segment_id: segment.id, offset }));
         this._touch();
         return true;
       }

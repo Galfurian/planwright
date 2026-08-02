@@ -191,6 +191,69 @@ describe('doors', () => {
     expect(door.offset).toBe(3);
     expect(plan.doorCell(door)).toEqual([3, 0]);
   });
+
+  it('toggles on a standalone wall segment, not just room walls', () => {
+    const plan = makePlan();
+    const seg = plan.addSegment(2, 5, 8, 5);
+    expect(plan.toggleDoor(5, 5)).toBe(true);
+    expect(plan.doors.length).toBe(1);
+    const door = plan.doors[0];
+    expect(door.segment_id).toBe(seg.id);
+    expect(door.room_id).toBeNull();
+    expect(door.edge).toBeNull();
+    expect(door.offset).toBe(3); // 5 - 2, the segment's 4th cell
+    expect(plan.doorCell(door)).toEqual([5, 5]);
+  });
+
+  it('toggles at either endpoint of a wall segment', () => {
+    const plan = makePlan();
+    plan.addSegment(2, 5, 8, 5);
+    expect(plan.toggleDoor(2, 5)).toBe(true);
+    expect(plan.doorCell(plan.doors[0])).toEqual([2, 5]);
+    plan.toggleDoor(2, 5);
+    expect(plan.toggleDoor(8, 5)).toBe(true);
+  });
+
+  it('removes a wall-segment door on a second toggle', () => {
+    const plan = makePlan();
+    plan.addSegment(2, 5, 8, 5);
+    plan.toggleDoor(5, 5);
+    expect(plan.toggleDoor(5, 5)).toBe(true);
+    expect(plan.doors).toEqual([]);
+  });
+
+  it('rejects a cell that is not on any room wall or standalone wall', () => {
+    const plan = makePlan();
+    plan.addSegment(2, 5, 8, 5);
+    expect(plan.toggleDoor(5, 6)).toBe(false); // off the wall entirely
+    expect(plan.doors).toEqual([]);
+  });
+
+  it('a wall-segment door follows the segment on move', () => {
+    const plan = makePlan();
+    const seg = plan.addSegment(2, 5, 8, 5);
+    plan.toggleDoor(5, 5);
+    plan.moveSegment(seg.id, 3, 2);
+    expect(plan.doorCell(plan.doors[0])).toEqual([8, 7]);
+  });
+
+  it('removes the segment and its door on delete', () => {
+    const plan = makePlan();
+    const seg = plan.addSegment(2, 5, 8, 5);
+    plan.toggleDoor(5, 5);
+    plan.deleteSegment(seg.id);
+    expect(plan.segments).toEqual([]);
+    expect(plan.doors).toEqual([]);
+  });
+
+  it('doorCell returns null for a door whose segment no longer exists', () => {
+    const plan = makePlan();
+    plan.addSegment(2, 5, 8, 5);
+    plan.toggleDoor(5, 5);
+    const door = plan.doors[0];
+    plan.segments = [];
+    expect(plan.doorCell(door)).toBeNull();
+  });
 });
 
 describe('copy/paste', () => {
@@ -260,6 +323,18 @@ describe('copy/paste', () => {
     expect(pastedRoom.y + 8).toBe(pastedWall.y1);
     expect(pastedWall.x2 - pastedWall.x1).toBe(7);
     expect(pastedWall.y1).toBe(pastedWall.y2);
+  });
+
+  it('copies and pastes a wall-segment door alongside the wall', () => {
+    const [plan] = buildPlan();
+    const wall = plan.addSegment(2, 10, 9, 10);
+    plan.toggleDoor(5, 10);
+    const payload = plan.copyObjects([['segment', wall.id]]);
+    const created = plan.pasteObjects(payload, 20, 0);
+    const pastedWall = plan.getObject(...created[0]);
+    const doors = plan.doors.filter((door) => door.segment_id === pastedWall.id);
+    expect(doors.length).toBe(1);
+    expect(plan.doorCell(doors[0])).toEqual([23, 0]); // same relative offset (3 cells in)
   });
 
   it('is plain data usable on another map', () => {

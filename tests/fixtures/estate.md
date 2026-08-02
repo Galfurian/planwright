@@ -2,7 +2,7 @@
 
 ```text
 ┌──────────┬────────┐
-│   (A)    │        │
+│   (A)    │        │    s
 │  LIVING  #  WEST  │
 │   ROOM   │GALLERY │
 │          │        │

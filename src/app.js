@@ -24,7 +24,7 @@ import { wireConfirmDialog } from './confirm-dialog.js';
 import { wireOvermapView } from './overmap-view.js';
 import { OVERMAP_CARD_WIDTH, OVERMAP_CARD_HEIGHT, OVERMAP_GRID_GAP } from './overmap-geometry.js';
 import { DocumentController } from './document-controller.js';
-import { openProject, saveProject, downloadOrPickSave } from './file-io.js';
+import { openProject, saveProject, downloadOrPickSave, exportManyToDirectory } from './file-io.js';
 import { loadDraft, saveDraft, clearDraft } from './draft-store.js';
 import { restoreInitialDocument } from './restore-initial-document.js';
 
@@ -98,7 +98,7 @@ overmapToggleBtn.addEventListener('click', () => {
   overmapView.show();
 });
 
-const fileIO = { openProject, saveProject, downloadOrPickSave };
+const fileIO = { openProject, saveProject, downloadOrPickSave, exportManyToDirectory };
 
 const controller = new DocumentController({
   editor,
@@ -472,6 +472,10 @@ document.getElementById('file-export-ascii').addEventListener('click', async () 
 document.getElementById('file-export-markdown').addEventListener('click', async () => {
   closeFileMenu();
   await controller.exportMarkdown();
+});
+document.getElementById('file-export-markdown-all').addEventListener('click', async () => {
+  closeFileMenu();
+  await controller.exportMarkdownAll();
 });
 
 // --------------------------------------------------------------- keyboard

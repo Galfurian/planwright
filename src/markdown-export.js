@@ -57,11 +57,13 @@ export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
   return `${lines.join('\n')}\n`;
 }
 
-/** Returns { filename, content } for the active map's Markdown export. */
-export function markdownExport(project, documentState) {
+/** Returns { filename, content } for `plan`'s Markdown export — the
+ * active map by default, or an explicit one (e.g. exportMarkdownAll
+ * exporting every map without switching the active one in between). */
+export function markdownExport(project, documentState, plan = project.activeMap) {
   return {
-    filename: documentState.exportName(project, '.md'),
-    content: renderMarkdown(project.activeMap, documentState.markdownTitle(project), {
+    filename: documentState.exportName(project, '.md', plan),
+    content: renderMarkdown(plan, documentState.markdownTitle(project, plan), {
       metersPerCell: project.metersPerCell,
     }),
   };

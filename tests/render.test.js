@@ -180,21 +180,72 @@ describe('Unicode: code points, not UTF-16 code units (verified against real Pyt
   });
 });
 
-describe('transitions never affect rendering/export', () => {
-  it('adding a transition does not change renderAscii output', () => {
+describe('an unlabeled transition never affects rendering/export', () => {
+  it('adding a transition with no label does not change renderAscii output', () => {
     const plan = new FloorPlan({ cols: 10, rows: 6 });
     plan.addRoom(0, 0, 7, 4);
     const before = renderAscii(plan);
-    plan.addTransition(1, 1, 3, 2, 'somewhere');
+    plan.addTransition(1, 1, 3, 2, 'somewhere'); // no label
     expect(renderAscii(plan)).toBe(before);
   });
 
-  it('a transition spanning wall/room content does not alter renderGrid’s chars/kinds', () => {
+  it('an unlabeled transition spanning wall/room content does not alter renderGrid’s chars/kinds', () => {
     const plan = new FloorPlan({ cols: 10, rows: 6 });
     plan.addRoom(0, 0, 7, 4);
     const before = renderGrid(plan);
-    plan.addTransition(0, 0, 7, 4, 'somewhere'); // covers the whole room
+    plan.addTransition(0, 0, 7, 4, 'somewhere'); // covers the whole room, no label
     const after = renderGrid(plan);
     expect(after).toEqual(before);
+  });
+});
+
+describe('a labeled transition draws into renderGrid/renderAscii', () => {
+  it('centers a short label inside the transition’s own rect', () => {
+    const plan = new FloorPlan({ cols: 7, rows: 5 });
+    plan.addTransition(1, 1, 5, 3, 'other', 'hi');
+    // A 5-wide, 3-tall area starting at (1,1): a 2-char label centers
+    // horizontally at x=2 (floor((5-2)/2)=1, +1), vertically at y=2
+    // (floor((3-1)/2)=1, +1) — same centering math as room labels.
+    const grid = renderGrid(plan);
+    expect(grid[2][2]).toEqual(['h', 'text']);
+    expect(grid[2][3]).toEqual(['i', 'text']);
+  });
+
+  it('never overwrites a wall glyph already drawn in the area', () => {
+    const plan = new FloorPlan({ cols: 6, rows: 6 });
+    plan.addRoom(0, 0, 4, 4);
+    // A 1x1 transition exactly on the room's corner: centering a 1-char
+    // label in a 1x1 rect always lands on that same single cell, so
+    // this is a genuine collision, not just a nearby placement.
+    plan.addTransition(0, 0, 1, 1, 'other', 'X');
+    const grid = renderGrid(plan);
+    expect(grid[0][0]).toEqual(['┌', 'wall']); // wall glyph wins, label never lands here
+  });
+
+  it('a transition with no label leaves the area untouched, even alongside a labeled one', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 5 });
+    plan.addTransition(1, 1, 2, 2, 'other'); // no label
+    plan.addTransition(5, 1, 2, 2, 'other', 'Z');
+    const grid = renderGrid(plan);
+    expect(grid[1][1]).toEqual([' ', 'empty']);
+    expect(grid[1][5]).toEqual(['Z', 'text']);
+  });
+
+  it('a multi-line label is clipped to the transition’s own width/height', () => {
+    const plan = new FloorPlan({ cols: 6, rows: 6 });
+    plan.addTransition(0, 0, 2, 1, 'other', 'toolong\nsecond line');
+    const grid = renderGrid(plan);
+    // Only the first line survives (h=1), clipped to 2 chars (w=2).
+    expect(grid[0][0]).toEqual(['t', 'text']);
+    expect(grid[0][1]).toEqual(['o', 'text']);
+    for (let x = 0; x < 6; x++) {
+      for (let y = 1; y < 6; y++) expect(grid[y][x]).toEqual([' ', 'empty']);
+    }
+  });
+
+  it('renderAscii includes the label text', () => {
+    const plan = new FloorPlan({ cols: 8, rows: 4 });
+    plan.addTransition(1, 1, 4, 1, 'other', 'DOOR');
+    expect(renderAscii(plan)).toContain('DOOR');
   });
 });

@@ -15,6 +15,10 @@ function canSave() {
   return typeof window.showSaveFilePicker === 'function';
 }
 
+function canPickDirectory() {
+  return typeof window.showDirectoryPicker === 'function';
+}
+
 function isAbortError(error) {
   return error instanceof DOMException && error.name === 'AbortError';
 }
@@ -129,6 +133,39 @@ export async function downloadOrPickSave(filename, content, mimeType) {
   }
   downloadText(filename, content, mimeType);
   return { kind: 'downloaded', name: filename };
+}
+
+/** -> { kind: 'written' | 'downloaded', count } | null (null = user
+ * cancelled the directory picker). Writes every {filename, content}
+ * entry as its own file — the multi-map counterpart to
+ * downloadOrPickSave, for exporting every map in one action instead of
+ * switching to each and exporting individually. Primary path: one
+ * directory picker, then every entry written straight into it via its
+ * own writable stream, no per-file confirmation. Fallback (no File
+ * System Access API): each entry downloads individually through the
+ * ordinary download flow, landing wherever the browser's default
+ * downloads location is rather than a chosen directory — a lesser
+ * experience, but the closest an unsupported browser can get to
+ * "write several files at once." */
+export async function exportManyToDirectory(entries) {
+  if (canPickDirectory()) {
+    let dirHandle;
+    try {
+      dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+    } catch (error) {
+      if (isAbortError(error)) return null;
+      throw error;
+    }
+    for (const { filename, content } of entries) {
+      const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+      await writeToHandle(fileHandle, content);
+    }
+    return { kind: 'written', count: entries.length };
+  }
+  for (const { filename, content } of entries) {
+    downloadText(filename, content, 'text/markdown');
+  }
+  return { kind: 'downloaded', count: entries.length };
 }
 
 function downloadText(filename, text, mimeType) {

@@ -8,7 +8,7 @@
  */
 
 import { renderGrid } from './render.js';
-import { MAX_CANVAS_DIMENSION, codePoints } from './model.js';
+import { MAX_CANVAS_DIMENSION } from './model.js';
 
 export class GridDimensionError extends Error {}
 
@@ -43,13 +43,15 @@ export function buildGrid(container, cols, rows, cellW, cellH) {
 }
 
 /** Every cell covered by any transition on the plan — an editor-only
- * overlay, computed fresh on every redraw directly from plan.transitions.
- * Deliberately never touches render.js/renderGrid(): transitions are
- * metadata, not drawn map content, and must never change ASCII/Markdown
- * export output. A cell can legitimately be both, e.g., a wall cell *and*
- * part of a transition's area — a single "kind" per cell can't represent
- * that, which is exactly why this is a separate, additive CSS class
- * rather than a new render.js KIND. */
+ * background-tint overlay, computed fresh on every redraw directly from
+ * plan.transitions. A transition's *label text*, unlike this highlight,
+ * is baked directly into render.js's renderGrid() (so it shows up in
+ * ASCII/Markdown export too) — this overlay only ever adds the
+ * `transition-area` tint class on top of whatever renderGrid() already
+ * drew there (text, wall, or blank). A cell can legitimately be both,
+ * e.g. a wall cell *and* part of a transition's area — a single "kind"
+ * per cell can't represent that, which is exactly why this is a
+ * separate, additive CSS class rather than a new render.js KIND. */
 function transitionOverlayCells(plan) {
   const cells = new Set();
   for (const spot of plan.transitions) {
@@ -58,36 +60,6 @@ function transitionOverlayCells(plan) {
     }
   }
   return cells;
-}
-
-/** Centered label text for each transition with a non-empty label,
- * scoped to its own rect — an editor-only DOM overlay exactly like
- * transitionOverlayCells's highlight above, computed fresh from
- * plan.transitions and never touching render.js/renderGrid(). Mirrors
- * render.js's labelLayout() (room-label centering), kept separate on
- * purpose: baking this into renderGrid() would leak transition
- * metadata into ASCII/Markdown export, which Task 3's regression test
- * explicitly locks out. Only ever shown over an otherwise-blank cell —
- * never overwrites a wall/door/room-label/note character already
- * drawn there, same convention render.js's placeText() uses (checked
- * where this is consumed, in redraw(), since renderGrid()'s own output
- * is the only thing that knows what's "already drawn there"). */
-function transitionLabelChars(plan) {
-  const chars = new Map();
-  for (const spot of plan.transitions) {
-    if (!spot.label) continue;
-    const lines = spot.label.split('\n').slice(0, spot.h);
-    const startY = spot.y + Math.max(0, Math.floor((spot.h - lines.length) / 2));
-    lines.forEach((line, index) => {
-      const cps = codePoints(line).slice(0, spot.w);
-      const startX = spot.x + Math.max(0, Math.floor((spot.w - cps.length) / 2));
-      cps.forEach((char, dx) => {
-        if (char === ' ') return;
-        chars.set(`${startX + dx},${startY + index}`, char);
-      });
-    });
-  }
-  return chars;
 }
 
 /** Recompute the rendered grid and update only the cells whose character,
@@ -101,7 +73,6 @@ export function redraw(
 ) {
   const grid = renderGrid(plan);
   const transitionCells = transitionOverlayCells(plan);
-  const transitionLabels = transitionLabelChars(plan);
   if (handle.prevState === null) {
     handle.prevState = Array.from({ length: handle.rows }, () => new Array(handle.cols).fill(null));
   }
@@ -109,19 +80,12 @@ export function redraw(
     for (let x = 0; x < handle.cols; x++) {
       const [char, kind] = grid[y][x];
       const key = `${x},${y}`;
-      // A transition's label glyph only ever fills an otherwise-blank
-      // cell — never overwrites a wall/door/room-label/note character
-      // renderGrid() already placed there, matching render.js's own
-      // placeText() convention. `next.char` below is what's actually
-      // *displayed*, not necessarily plan/render.js's own output.
-      const labelChar = char === ' ' ? transitionLabels.get(key) : undefined;
       const next = {
-        char: labelChar ?? char,
+        char,
         kind,
         selected: selectionCells.has(key),
         preview: previewCells.has(key),
         transitionArea: transitionCells.has(key),
-        transitionLabel: labelChar !== undefined,
       };
       const prev = handle.prevState[y][x];
       if (
@@ -130,8 +94,7 @@ export function redraw(
         prev.kind === next.kind &&
         prev.selected === next.selected &&
         prev.preview === next.preview &&
-        prev.transitionArea === next.transitionArea &&
-        prev.transitionLabel === next.transitionLabel
+        prev.transitionArea === next.transitionArea
       ) {
         continue;
       }
@@ -143,7 +106,6 @@ export function redraw(
         next.selected ? 'selected' : null,
         next.preview ? 'preview' : null,
         next.transitionArea ? 'transition-area' : null,
-        next.transitionLabel ? 'transition-label' : null,
       ]
         .filter(Boolean)
         .join(' ');

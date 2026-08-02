@@ -266,4 +266,24 @@ export class DocumentController {
       return true;
     });
   }
+
+  /** Exports every map's Markdown into one chosen directory, in one
+   * action — the whole reason this exists is so switching to each map
+   * and exporting it individually is never necessary. */
+  async exportMarkdownAll() {
+    return this._runCommand(async () => {
+      const project = this.editor.project;
+      const entries = project.maps.map((plan) => markdownExport(project, this.documentState, plan));
+      let result;
+      try {
+        result = await this.fileIO.exportManyToDirectory(entries);
+      } catch (error) {
+        this._setStatus(`Could not export: ${error.message}`);
+        return false;
+      }
+      if (result === null) return false;
+      this._setStatus(`Exported ${result.count} map${result.count === 1 ? '' : 's'} to Markdown`);
+      return true;
+    });
+  }
 }

@@ -29,9 +29,9 @@ const OBJECT_SCHEMAS = {
     strings: ['label', 'description'],
   },
   door: {
-    required: ['room_id', 'edge', 'offset'],
-    optional: [],
-    numeric: ['room_id', 'offset'],
+    required: ['offset'],
+    optional: ['room_id', 'edge', 'segment_id'],
+    numeric: ['room_id', 'offset', 'segment_id'],
     strings: ['edge'],
   },
   segment: {
@@ -108,11 +108,27 @@ function validateObject(kind, obj, index, mapName) {
       );
     }
   }
-  if (kind === 'door' && !VALID_DOOR_EDGES.has(obj.edge)) {
-    throw new ProjectFormatError(
-      `Map ${JSON.stringify(mapName)}: door[${index}].edge must be one of ` +
-        `"top"/"right"/"bottom"/"left", got ${JSON.stringify(obj.edge)}.`,
-    );
+  if (kind === 'door') {
+    const hasRoom = 'room_id' in obj;
+    const hasSegment = 'segment_id' in obj;
+    if (hasRoom === hasSegment) {
+      throw new ProjectFormatError(
+        `Map ${JSON.stringify(mapName)}: door[${index}] must have exactly one of ` +
+          `"room_id" or "segment_id".`,
+      );
+    }
+    if (hasRoom && !VALID_DOOR_EDGES.has(obj.edge)) {
+      throw new ProjectFormatError(
+        `Map ${JSON.stringify(mapName)}: door[${index}].edge must be one of ` +
+          `"top"/"right"/"bottom"/"left", got ${JSON.stringify(obj.edge)}.`,
+      );
+    }
+    if (hasSegment && 'edge' in obj) {
+      throw new ProjectFormatError(
+        `Map ${JSON.stringify(mapName)}: door[${index}] has "edge", but a segment-anchored ` +
+          `door doesn't use one.`,
+      );
+    }
   }
 }
 

@@ -65,4 +65,14 @@ describe('DocumentState', () => {
     project.switch('garden');
     expect(state.markdownTitle(project)).toBe('estate — garden');
   });
+
+  it('exportName/markdownTitle accept an explicit plan, without switching the active map', () => {
+    const project = Project.new(10, 5, 'floor0');
+    project.addMap('garden', 10, 5);
+    const state = new DocumentState('estate');
+    const garden = project.getMap('garden');
+    expect(state.exportName(project, '.md', garden)).toBe('estate.garden.md');
+    expect(state.markdownTitle(project, garden)).toBe('estate — garden');
+    expect(project.active).toBe('floor0'); // untouched
+  });
 });
