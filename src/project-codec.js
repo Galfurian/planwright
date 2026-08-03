@@ -13,7 +13,7 @@
  * here, never as an unrelated native `TypeError` mid-construction.
  */
 
-import { Project, MAX_CANVAS_DIMENSION, OVERMAP_COORD_CAP } from './model.js';
+import { Project, MAX_CANVAS_DIMENSION, OVERMAP_COORD_CAP, codePoints } from './model.js';
 
 export const FORMAT_V3 = 'floorplan-editor-v3';
 
@@ -58,6 +58,12 @@ const OBJECT_SCHEMAS = {
     numeric: ['id', 'x', 'y', 'w', 'h'],
     strings: ['name', 'description'],
   },
+  paint: {
+    required: ['x', 'y', 'char'],
+    optional: [],
+    numeric: ['x', 'y'],
+    strings: ['char'],
+  },
 };
 
 // Map JSON array key -> the object kind/schema it holds.
@@ -68,6 +74,7 @@ const MAP_ARRAYS = {
   notes: 'note',
   transitions: 'transition',
   zones: 'zone',
+  paint: 'paint',
 };
 
 function validateObject(kind, obj, index, mapName) {
@@ -129,6 +136,12 @@ function validateObject(kind, obj, index, mapName) {
           `door doesn't use one.`,
       );
     }
+  }
+  if (kind === 'paint' && codePoints(obj.char).length !== 1) {
+    throw new ProjectFormatError(
+      `Map ${JSON.stringify(mapName)}: paint[${index}].char must be exactly one character, ` +
+        `got ${JSON.stringify(obj.char)}.`,
+    );
   }
 }
 

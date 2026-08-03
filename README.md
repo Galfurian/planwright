@@ -34,6 +34,8 @@ src/
   map-dialog.js             New Map / Rename Map dialog
   overmap-geometry.js       pure coordinate/connector math for the Overmap
   overmap-view.js           the Overmap: draggable map cards, connectors
+  paint-palette.js          the Brush's symbol palette data (box-drawing,
+                             shading, themed sets)
   app.js                    DOM wiring: toolbar, shortcuts, info panel
 tests/          unit tests (Vitest)
 index.html
@@ -74,11 +76,15 @@ npm run check   # format check + lint + tests
 | `T`                        | Click to place free text                                                |
 | `P`                        | Drag a transition area linking tiles to another map                     |
 | Double-click a transition  | Travel to its target map                                                |
+| `U`                        | Brush: click or drag to stamp the selected palette symbol               |
 | `Ctrl+Z` / `Ctrl+Y`        | Undo / redo                                                             |
 | `Ctrl+O`                   | Open a project                                                          |
 | `Ctrl+S`                   | Save                                                                    |
 | `Ctrl+Shift+S`             | Save As                                                                 |
 | **Overmap** toolbar button | Toggle the spatial multi-map view                                       |
+
+Doors (`D`) can be toggled on a room wall or a standalone wall segment
+(`W`) alike.
 
 ## Maps and transitions
 
@@ -90,12 +96,26 @@ there you can create, rename, move, and delete maps, each gated by a
 confirmation when deleting one with inbound transitions pointing at it.
 
 A **transition** (`P`, drag any set of tiles) links that area to another
-map by name. It shows as a violet-tinted overlay in the editor; what the
-tiles _contain_ is entirely up to you. Select an area to edit its target
-map in the info panel; double-click it (or use the panel's "Go to map"
-button) to jump to that map. Renaming or deleting a map keeps every
-transition that pointed at it in sync. Transitions are editor metadata:
-saved in the JSON, never in the exported ASCII.
+map by name. It shows as a violet-tinted overlay in the editor — that
+tint is editor-only, never exported — with an optional label centered
+inside it; the label _does_ show up in the exported ASCII/Markdown, the
+same as a room label or free text, and is never drawn over a wall/door
+already there. Select an area to edit its target map and label in the
+info panel; double-click it (or use the panel's "Go to map" button) to
+jump to that map. Renaming or deleting a map keeps every transition that
+pointed at it in sync.
+
+## Painting
+
+The **Brush** (`U`) stamps a single character onto the grid, freeform —
+click or drag to paint a stroke, one undo step per stroke. The sidebar
+shows a palette picker: a dropdown to choose which named set is showing
+(box-drawing single/double lines, shading blocks, or a themed Nature/
+Dungeon/Buildings symbol set) and small square buttons for each symbol in
+it, plus a dedicated Eraser. Unlike everything else on the map, a painted
+glyph always overwrites whatever was already there — a wall, a door, a
+room label, even a transition label — and is part of the exported ASCII/
+Markdown, the same as a wall.
 
 ## Markdown export
 
@@ -104,7 +124,9 @@ code block followed by `## Rooms`, one bullet per room with its
 description as sub-bullets. Room descriptions are edited in the info
 panel; they're saved in the project JSON and never drawn on the map. An
 optional meters-per-cell scale (Grid Settings) can be included as a line
-under the map.
+under the map. **Export Markdown (All Maps)** (File menu) writes every
+map's page in one action, into a chosen directory, instead of switching
+to each map and exporting individually.
 
 ## The info panel
 

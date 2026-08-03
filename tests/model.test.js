@@ -1046,3 +1046,81 @@ describe('transitionTargetStatus', () => {
     expect(result.message).toBe('A transition cannot target its own map.');
   });
 });
+
+describe('paint', () => {
+  it('starts empty', () => {
+    const plan = makePlan();
+    expect(plan.paint.size).toBe(0);
+    expect(plan.paintAt(3, 3)).toBeNull();
+  });
+
+  it('stamps and reads back a glyph', () => {
+    const plan = makePlan();
+    plan.setPaint(3, 4, '~');
+    expect(plan.paintAt(3, 4)).toBe('~');
+    expect(plan.paintAt(4, 4)).toBeNull(); // adjacent cell untouched
+  });
+
+  it('overwrites whatever was already painted at that cell', () => {
+    const plan = makePlan();
+    plan.setPaint(3, 4, '~');
+    plan.setPaint(3, 4, '#');
+    expect(plan.paintAt(3, 4)).toBe('#');
+  });
+
+  it('erases when given a null/empty char', () => {
+    const plan = makePlan();
+    plan.setPaint(3, 4, '~');
+    plan.setPaint(3, 4, null);
+    expect(plan.paintAt(3, 4)).toBeNull();
+    expect(plan.paint.size).toBe(0);
+    plan.setPaint(5, 5, '#');
+    plan.setPaint(5, 5, '');
+    expect(plan.paintAt(5, 5)).toBeNull();
+  });
+
+  it('bumps rev on every stamp/erase', () => {
+    const plan = makePlan();
+    const before = plan.rev;
+    plan.setPaint(1, 1, '#');
+    expect(plan.rev).toBeGreaterThan(before);
+  });
+
+  it('round-trips through toDict/fromDict', () => {
+    const plan = makePlan();
+    plan.setPaint(1, 1, '#');
+    plan.setPaint(2, 2, '~');
+    const clone = FloorPlan.fromDict(plan.toDict());
+    expect(clone.paintAt(1, 1)).toBe('#');
+    expect(clone.paintAt(2, 2)).toBe('~');
+    expect(clone.paint.size).toBe(2);
+  });
+
+  it('toDict serializes paint as a plain [{x, y, char}] array', () => {
+    const plan = makePlan();
+    plan.setPaint(1, 1, '#');
+    expect(plan.toDict().paint).toEqual([{ x: 1, y: 1, char: '#' }]);
+  });
+
+  it('defaults to no paint when loading an older-shaped payload', () => {
+    const plan = makePlan();
+    const data = plan.toDict();
+    delete data.paint;
+    const restored = FloorPlan.fromDict(data);
+    expect(restored.paint.size).toBe(0);
+  });
+
+  it('contentExtent grows to fit painted cells, same as any other object', () => {
+    const plan = makePlan();
+    plan.setPaint(20, 12, '#');
+    expect(plan.contentExtent()).toEqual([21, 13]);
+  });
+
+  it('setCanvasSize will not shrink below a painted cell', () => {
+    const plan = makePlan();
+    plan.setPaint(20, 12, '#');
+    plan.setCanvasSize(5, 5);
+    expect(plan.cols).toBeGreaterThanOrEqual(21);
+    expect(plan.rows).toBeGreaterThanOrEqual(13);
+  });
+});

@@ -326,8 +326,37 @@ export class FloorPlan {
     this.notes = [];
     this.transitions = [];
     this.zones = [];
+    // A free-form paint layer: "x,y" -> a single character, stamped by
+    // the Brush tool (editor.js's MODE_PAINT) from a palette of glyphs
+    // (box-drawing, shading, themed symbol sets). Deliberately a sparse
+    // map keyed by position, not a per-cell object with its own id —
+    // painting a large area shouldn't create hundreds of undo-tracked
+    // objects; the whole gesture is one undo step at the Project level,
+    // same as drawing a room or a wall. Unlike a transition's label,
+    // paint always wins over whatever else renderGrid() would have
+    // drawn there (wall, door, room label, note) — it's the topmost
+    // layer, by design.
+    this.paint = new Map();
     this._nextId = 1;
     this.rev = 0;
+  }
+
+  // ---------------------------------------------------------------- paint
+
+  /** Stamp `char` at (x, y), or erase whatever's painted there if `char`
+   * is null/empty. */
+  setPaint(x, y, char) {
+    const key = `${x},${y}`;
+    if (char) {
+      this.paint.set(key, char);
+    } else {
+      this.paint.delete(key);
+    }
+    this._touch();
+  }
+
+  paintAt(x, y) {
+    return this.paint.get(`${x},${y}`) ?? null;
   }
 
   // ------------------------------------------------------------------ ids
@@ -805,7 +834,9 @@ export class FloorPlan {
     this.rows = Math.max(this.rows, y + 1);
   }
 
-  /** Smallest [cols, rows] that fits every object. */
+  /** Smallest [cols, rows] that fits every object, plus every painted
+   * cell (paint has no RectBounds-style right/bottom of its own, so it
+   * isn't in HIT_ORDER — its extent is read directly off its own keys). */
   contentExtent() {
     let cols = 1;
     let rows = 1;
@@ -814,6 +845,11 @@ export class FloorPlan {
         cols = Math.max(cols, obj.right + 1);
         rows = Math.max(rows, obj.bottom + 1);
       }
+    }
+    for (const key of this.paint.keys()) {
+      const [x, y] = key.split(',').map(Number);
+      cols = Math.max(cols, x + 1);
+      rows = Math.max(rows, y + 1);
     }
     return [cols, rows];
   }
@@ -840,6 +876,10 @@ export class FloorPlan {
       notes: this.notes.map((note) => note.toDict()),
       transitions: this.transitions.map((spot) => spot.toDict()),
       zones: this.zones.map((zone) => zone.toDict()),
+      paint: Array.from(this.paint, ([key, char]) => {
+        const [x, y] = key.split(',').map(Number);
+        return { x, y, char };
+      }),
     };
   }
 
@@ -857,6 +897,7 @@ export class FloorPlan {
     plan.notes = (data.notes ?? []).map((note) => new TextNote(note));
     plan.transitions = (data.transitions ?? []).map((spot) => new Transition(spot));
     plan.zones = (data.zones ?? []).map((zone) => new Zone(zone));
+    plan.paint = new Map((data.paint ?? []).map((entry) => [`${entry.x},${entry.y}`, entry.char]));
     const usedIds = [
       ...plan.rooms,
       ...plan.segments,

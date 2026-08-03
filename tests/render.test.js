@@ -249,3 +249,57 @@ describe('a labeled transition draws into renderGrid/renderAscii', () => {
     expect(renderAscii(plan)).toContain('DOOR');
   });
 });
+
+describe('painted cells (the Brush) always win, in renderGrid/renderAscii', () => {
+  it('a painted cell on otherwise-blank ground shows its glyph as KIND_PAINT', () => {
+    const plan = new FloorPlan({ cols: 5, rows: 5 });
+    plan.setPaint(2, 2, '~');
+    const grid = renderGrid(plan);
+    expect(grid[2][2]).toEqual(['~', 'paint']);
+  });
+
+  it('overwrites a wall glyph', () => {
+    const plan = new FloorPlan({ cols: 6, rows: 6 });
+    plan.addRoom(0, 0, 4, 4);
+    plan.setPaint(0, 0, 'X'); // the room's own corner
+    expect(renderGrid(plan)[0][0]).toEqual(['X', 'paint']);
+  });
+
+  it('overwrites a door glyph', () => {
+    const plan = new FloorPlan({ cols: 6, rows: 6 });
+    plan.addRoom(0, 0, 4, 4);
+    plan.toggleDoor(2, 0);
+    plan.setPaint(2, 0, 'X');
+    expect(renderGrid(plan)[0][2]).toEqual(['X', 'paint']);
+  });
+
+  it('overwrites a room label glyph', () => {
+    const plan = new FloorPlan({ cols: 9, rows: 5, name: 'floor0' });
+    plan.addRoom(0, 0, 9, 5, 'AB');
+    // "AB" centers at row 2, cols 3-4 (see the single-room render test above).
+    plan.setPaint(3, 2, 'X');
+    expect(renderGrid(plan)[2][3]).toEqual(['X', 'paint']);
+  });
+
+  it('overwrites a transition label glyph', () => {
+    const plan = new FloorPlan({ cols: 7, rows: 5 });
+    plan.addTransition(1, 1, 5, 3, 'other', 'hi');
+    plan.setPaint(2, 2, 'X'); // where 'h' would otherwise land
+    expect(renderGrid(plan)[2][2]).toEqual(['X', 'paint']);
+  });
+
+  it('renderAscii includes the painted glyph', () => {
+    const plan = new FloorPlan({ cols: 5, rows: 5 });
+    plan.setPaint(2, 2, '~');
+    expect(renderAscii(plan)).toContain('~');
+  });
+
+  it('a cell with no paint is unaffected', () => {
+    const plan = new FloorPlan({ cols: 5, rows: 5 });
+    plan.addRoom(0, 0, 4, 4);
+    const before = renderGrid(plan);
+    plan.setPaint(4, 4, '~'); // outside the room, elsewhere on the grid
+    const after = renderGrid(plan);
+    expect(after[0][0]).toEqual(before[0][0]); // the room's own wall corner, untouched
+  });
+});

@@ -12,7 +12,13 @@ import { MAX_CANVAS_DIMENSION } from './model.js';
 
 export class GridDimensionError extends Error {}
 
-const KIND_CLASS = { empty: 'k-empty', wall: 'k-wall', door: 'k-door', text: 'k-text' };
+const KIND_CLASS = {
+  empty: 'k-empty',
+  wall: 'k-wall',
+  door: 'k-door',
+  text: 'k-text',
+  paint: 'k-paint',
+};
 
 /** Tear down and rebuild the grid's DOM. Call this only when `cols`/`rows`
  * change (map load, canvas resize, switching maps) — never on every

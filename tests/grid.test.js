@@ -325,3 +325,29 @@ describe('redraw: a transition label renders through the normal renderGrid() pip
     expect(cell.className).toContain('transition-area');
   });
 });
+
+describe('redraw: painted cells', () => {
+  it('a painted cell shows its glyph with the k-paint class', () => {
+    const plan = new FloorPlan({ cols: 5, rows: 5 });
+    plan.setPaint(2, 2, '~');
+    const container = document.createElement('div');
+    const handle = buildGrid(container, 5, 5, 20, 20);
+    redraw(handle, plan);
+    const cell = handle.cells[2][2];
+    expect(cell.textContent).toBe('~');
+    expect(cell.className).toContain('k-paint');
+  });
+
+  it('re-redrawing after erasing a paint reverts the cell to its underlying kind', () => {
+    const plan = new FloorPlan({ cols: 5, rows: 5 });
+    plan.setPaint(2, 2, '~');
+    const container = document.createElement('div');
+    const handle = buildGrid(container, 5, 5, 20, 20);
+    redraw(handle, plan);
+    expect(handle.cells[2][2].className).toContain('k-paint');
+    plan.setPaint(2, 2, null);
+    redraw(handle, plan);
+    expect(handle.cells[2][2].className).not.toContain('k-paint');
+    expect(handle.cells[2][2].className).toContain('k-empty');
+  });
+});

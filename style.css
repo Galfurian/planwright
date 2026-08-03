@@ -55,39 +55,42 @@ body {
   height: 100%;
 }
 
+/* A small square-button icon bar on the left — every button is a
+   single Unicode glyph with a `title` tooltip instead of a text label,
+   matching the app's own ASCII/Unicode aesthetic rather than an icon
+   font or image sprites. */
 #toolbar {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 4px;
+  padding: 8px 6px;
   background: var(--surface);
-  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
   flex-shrink: 0;
-}
-
-#toolbar h1 {
-  font-size: 16px;
-  letter-spacing: 2px;
-  color: var(--accent);
-  text-transform: uppercase;
-  margin-right: 8px;
+  overflow-y: auto;
 }
 
 .mode-row {
   display: flex;
+  flex-direction: column;
   gap: 3px;
 }
 
 .mode-btn,
 .hbtn {
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--surface);
   border: 1px solid var(--border2);
   color: var(--text2);
   font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  padding: 6px 10px;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0;
   cursor: pointer;
   border-radius: 2px;
   transition: all 0.12s;
@@ -106,8 +109,8 @@ body {
 }
 
 .sep {
-  width: 1px;
-  height: 20px;
+  width: 20px;
+  height: 1px;
   background: var(--border2);
 }
 
@@ -171,6 +174,10 @@ body {
   color: #92cdff;
 }
 
+.cell.k-paint {
+  color: var(--text2);
+}
+
 .cell.k-transition {
   color: #c678dd;
   background: rgba(198, 120, 221, 0.15);
@@ -224,6 +231,40 @@ body {
 #info-panel textarea {
   resize: vertical;
   min-height: 4.5em;
+}
+
+.paint-symbols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.paint-symbol-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.paint-symbol-btn:hover {
+  border-color: var(--accent);
+}
+
+.paint-symbol-btn.active {
+  border-color: var(--accent);
+  background: #20280f;
+  color: var(--accent);
 }
 
 .text-dim {
@@ -399,8 +440,8 @@ details.file-menu[open] > summary {
 
 .file-menu-items {
   position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  top: 0;
+  left: calc(100% + 4px);
   z-index: 20;
   display: flex;
   flex-direction: column;

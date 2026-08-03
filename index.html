@@ -9,39 +9,42 @@
   </head>
   <body>
     <div id="app">
-      <header id="toolbar">
-        <h1>Planwright</h1>
-        <details class="file-menu" id="file-menu">
-          <summary class="hbtn">File</summary>
-          <div class="file-menu-items">
-            <button type="button" id="file-new">New</button>
-            <button type="button" id="file-open">Open…</button>
-            <div class="file-menu-sep"></div>
-            <button type="button" id="file-save">Save</button>
-            <button type="button" id="file-save-as">Save As…</button>
-            <div class="file-menu-sep"></div>
-            <button type="button" id="file-export-ascii">Export ASCII…</button>
-            <button type="button" id="file-export-markdown">Export Markdown…</button>
-            <button type="button" id="file-export-markdown-all">Export Markdown (All Maps)…</button>
-          </div>
-        </details>
-        <div class="mode-row" id="mode-buttons">
-          <button class="mode-btn active" data-mode="SELECT">Select</button>
-          <button class="mode-btn" data-mode="ROOM">Room</button>
-          <button class="mode-btn" data-mode="WALL">Wall</button>
-          <button class="mode-btn" data-mode="DOOR">Door</button>
-          <button class="mode-btn" data-mode="TEXT">Text</button>
-          <button class="mode-btn" data-mode="TRANSITION">Transition</button>
-        </div>
-        <div class="sep"></div>
-        <button class="hbtn" id="undo-btn">Undo</button>
-        <button class="hbtn" id="redo-btn">Redo</button>
-        <button class="hbtn" id="delete-btn">Delete</button>
-        <button class="hbtn" id="fit-btn">Fit</button>
-        <button class="hbtn" id="grid-settings-btn">Grid Settings</button>
-        <button class="hbtn" id="overmap-toggle-btn">Overmap</button>
-      </header>
       <div id="body">
+        <nav id="toolbar">
+          <details class="file-menu" id="file-menu">
+            <summary class="hbtn" title="File">☰</summary>
+            <div class="file-menu-items">
+              <button type="button" id="file-new">New</button>
+              <button type="button" id="file-open">Open…</button>
+              <div class="file-menu-sep"></div>
+              <button type="button" id="file-save">Save</button>
+              <button type="button" id="file-save-as">Save As…</button>
+              <div class="file-menu-sep"></div>
+              <button type="button" id="file-export-ascii">Export ASCII…</button>
+              <button type="button" id="file-export-markdown">Export Markdown…</button>
+              <button type="button" id="file-export-markdown-all">
+                Export Markdown (All Maps)…
+              </button>
+            </div>
+          </details>
+          <div class="sep"></div>
+          <div class="mode-row" id="mode-buttons">
+            <button class="mode-btn active" data-mode="SELECT" title="Select">↖</button>
+            <button class="mode-btn" data-mode="ROOM" title="Room">▭</button>
+            <button class="mode-btn" data-mode="WALL" title="Wall">─</button>
+            <button class="mode-btn" data-mode="DOOR" title="Door">#</button>
+            <button class="mode-btn" data-mode="TEXT" title="Text">T</button>
+            <button class="mode-btn" data-mode="TRANSITION" title="Transition">⇄</button>
+            <button class="mode-btn" data-mode="PAINT" title="Brush">✎</button>
+          </div>
+          <div class="sep"></div>
+          <button class="hbtn" id="undo-btn" title="Undo">↺</button>
+          <button class="hbtn" id="redo-btn" title="Redo">↻</button>
+          <button class="hbtn" id="delete-btn" title="Delete">✕</button>
+          <button class="hbtn" id="fit-btn" title="Fit to window">⛶</button>
+          <button class="hbtn" id="grid-settings-btn" title="Grid Settings">⚙</button>
+          <button class="hbtn" id="overmap-toggle-btn" title="Overmap">⊞</button>
+        </nav>
         <div id="canvas-wrap">
           <div id="world-grid"></div>
           <div id="scale-ruler" hidden>

@@ -16,8 +16,10 @@ import {
   MODE_DOOR,
   MODE_TEXT,
   MODE_TRANSITION,
+  MODE_PAINT,
 } from './editor.js';
 import { transitionTargetStatus } from './model.js';
+import { PAINT_PALETTES } from './paint-palette.js';
 import { buildGrid, redraw, attachPointerEvents } from './grid.js';
 import { wireGridSettingsDialog } from './grid-settings-dialog.js';
 import { wireConfirmDialog } from './confirm-dialog.js';
@@ -40,6 +42,7 @@ const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
 const infoPanel = document.getElementById('info-panel');
 const fieldElements = {};
 let currentSelectionKey = null;
+let activePaletteIndex = 0;
 const statusText = document.getElementById('status-text');
 const draftBadge = document.getElementById('draft-badge');
 const scaleRuler = document.getElementById('scale-ruler');
@@ -487,6 +490,7 @@ const MODE_KEYS = {
   d: MODE_DOOR,
   t: MODE_TEXT,
   p: MODE_TRANSITION,
+  u: MODE_PAINT,
 };
 
 window.addEventListener('keydown', (event) => {
@@ -559,9 +563,79 @@ window.addEventListener('keyup', (event) => {
 
 // -------------------------------------------------------------- info panel
 
+/** Rebuilds the sidebar as the Brush's palette picker: a <select> for
+ * which named palette is showing, then that palette's groups as rows
+ * of small square symbol buttons. Rebuilt from scratch only when
+ * (re)entering Paint mode or switching palettes — picking a symbol
+ * just updates the "active" class via syncPaintPaletteSelection(),
+ * below, not a full rebuild. */
+/** `displayChar` is what the button shows/is titled; `paintChar` is what
+ * it actually sets editor.paintChar to when clicked — distinct for the
+ * Eraser, which displays "⌫" but sets an empty paintChar (erase),
+ * never literally stamps a "⌫" glyph. */
+function addPaintSymbolButton(container, displayChar, title, paintChar = displayChar) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'paint-symbol-btn';
+  button.title = title;
+  button.textContent = displayChar;
+  button.dataset.char = paintChar;
+  button.addEventListener('click', () => {
+    editor.setPaintChar(paintChar);
+    syncPaintPaletteSelection();
+  });
+  container.appendChild(button);
+  return button;
+}
+
+function buildPaintPalette() {
+  infoPanel.textContent = '';
+  for (const key of Object.keys(fieldElements)) delete fieldElements[key];
+
+  const eraserRow = document.createElement('div');
+  eraserRow.className = 'paint-symbols';
+  addPaintSymbolButton(eraserRow, '⌫', 'Eraser — clears a painted cell', '');
+  infoPanel.appendChild(eraserRow);
+
+  const paletteSelect = document.createElement('select');
+  PAINT_PALETTES.forEach((palette, index) => {
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = palette.name;
+    paletteSelect.appendChild(option);
+  });
+  paletteSelect.value = String(activePaletteIndex);
+  paletteSelect.addEventListener('change', () => {
+    activePaletteIndex = Number(paletteSelect.value);
+    buildPaintPalette();
+  });
+  infoPanel.appendChild(paletteSelect);
+
+  const palette = PAINT_PALETTES[activePaletteIndex];
+  for (const group of palette.groups) {
+    if (group.name !== null) {
+      const label = document.createElement('label');
+      label.textContent = group.name;
+      infoPanel.appendChild(label);
+    }
+    const row = document.createElement('div');
+    row.className = 'paint-symbols';
+    for (const { char, title } of group.symbols) addPaintSymbolButton(row, char, title);
+    infoPanel.appendChild(row);
+  }
+  syncPaintPaletteSelection();
+}
+
+function syncPaintPaletteSelection() {
+  for (const button of infoPanel.querySelectorAll('.paint-symbol-btn')) {
+    button.classList.toggle('active', button.dataset.char === editor.paintChar);
+  }
+}
+
 function buildFieldElements() {
   infoPanel.textContent = '';
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
+  if (editor.mode === MODE_PAINT) return buildPaintPalette();
   if (editor.selection === null) {
     const empty = document.createElement('p');
     empty.className = 'text-dim';
@@ -652,13 +726,17 @@ function buildTransitionExtras() {
 }
 
 function syncInfoPanel() {
-  const key = editor.selection
-    ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
-    : null;
+  const key =
+    editor.mode === MODE_PAINT
+      ? 'paint'
+      : editor.selection
+        ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
+        : null;
   if (key !== currentSelectionKey) {
     currentSelectionKey = key;
     buildFieldElements();
   }
+  if (editor.mode === MODE_PAINT) return;
   if (!editor.isFieldSessionOpen) {
     const values = editor.fieldValues();
     if (values !== null) {

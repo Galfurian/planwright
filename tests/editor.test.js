@@ -8,6 +8,8 @@ import {
   MODE_DOOR,
   MODE_TEXT,
   MODE_TRANSITION,
+  MODE_PAINT,
+  DEFAULT_PAINT_CHAR,
   spanCorners,
   orthogonalEndpoint,
   fieldSpecFor,
@@ -223,6 +225,95 @@ describe('DOOR mode', () => {
     editor.pointerDown(3, 1);
     expect(editor.plan.doors.length).toBe(1);
     expect(editor.plan.doors[0].segment_id).toBe(segment.id);
+  });
+});
+
+describe('PAINT mode (the Brush)', () => {
+  it('defaults paintChar to DEFAULT_PAINT_CHAR', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    expect(editor.paintChar).toBe(DEFAULT_PAINT_CHAR);
+  });
+
+  it('setPaintChar changes what the next stamp paints', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    editor.setPaintChar('~');
+    expect(editor.paintChar).toBe('~');
+  });
+
+  it('a plain click stamps exactly one cell, as one undo entry', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    editor.setMode(MODE_PAINT);
+    editor.setPaintChar('#');
+    editor.pointerDown(3, 4);
+    editor.pointerUp(3, 4);
+    expect(editor.plan.paintAt(3, 4)).toBe('#');
+    expect(editor.undo()).toBe(true);
+    expect(editor.project.activeMap.paintAt(3, 4)).toBeNull();
+    expect(editor.undo()).toBe(false); // exactly one entry
+  });
+
+  it('dragging stamps every cell the pointer crosses, as one undo entry', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    editor.setMode(MODE_PAINT);
+    editor.setPaintChar('=');
+    editor.pointerDown(1, 1);
+    editor.pointerMove(2, 1);
+    editor.pointerMove(3, 1);
+    editor.pointerUp(3, 1);
+    expect(editor.plan.paintAt(1, 1)).toBe('=');
+    expect(editor.plan.paintAt(2, 1)).toBe('=');
+    expect(editor.plan.paintAt(3, 1)).toBe('=');
+    expect(editor.undo()).toBe(true);
+    const restored = editor.project.activeMap;
+    expect(restored.paintAt(1, 1)).toBeNull();
+    expect(restored.paintAt(2, 1)).toBeNull();
+    expect(restored.paintAt(3, 1)).toBeNull();
+    expect(editor.undo()).toBe(false); // the whole stroke is one entry
+  });
+
+  it('painting the same char over an already-identical cell is a dropped no-op', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    editor.plan.setPaint(5, 5, '#');
+    editor.setMode(MODE_PAINT);
+    editor.setPaintChar('#');
+    editor.pointerDown(5, 5);
+    editor.pointerUp(5, 5);
+    expect(editor.undo()).toBe(false); // nothing actually changed
+  });
+
+  it('overwrites a wall/door/text cell — paint always wins', () => {
+    const { project } = projectWithRoom(0, 0, 6, 6);
+    const editor = new Editor(project);
+    editor.setMode(MODE_PAINT);
+    editor.setPaintChar('X');
+    editor.pointerDown(0, 0); // the room's own wall corner
+    editor.pointerUp(0, 0);
+    expect(editor.plan.paintAt(0, 0)).toBe('X');
+  });
+
+  it('cancelling mid-drag (pointerCancel) reverts every cell painted so far', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    editor.setMode(MODE_PAINT);
+    editor.setPaintChar('=');
+    editor.pointerDown(1, 1);
+    editor.pointerMove(2, 1);
+    editor.pointerCancel();
+    const restored = editor.project.activeMap;
+    expect(restored.paintAt(1, 1)).toBeNull();
+    expect(restored.paintAt(2, 1)).toBeNull();
+    expect(editor.undo()).toBe(false); // reverted, nothing left to undo
+  });
+
+  it('switching modes mid-drag reverts every cell painted so far', () => {
+    const editor = new Editor(Project.new(10, 10, 'floor0'));
+    editor.setMode(MODE_PAINT);
+    editor.setPaintChar('=');
+    editor.pointerDown(1, 1);
+    editor.pointerMove(2, 1);
+    editor.setMode(MODE_SELECT);
+    const restored = editor.project.activeMap;
+    expect(restored.paintAt(1, 1)).toBeNull();
+    expect(restored.paintAt(2, 1)).toBeNull();
   });
 });
 

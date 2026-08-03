@@ -308,6 +308,51 @@ describe('cell size and scale field validation', () => {
   });
 });
 
+describe('paint field validation', () => {
+  it('accepts a valid paint entry', () => {
+    const payload = basePayload({
+      paint: [{ x: 1, y: 2, char: '#' }],
+    });
+    const project = deserializeProject(JSON.stringify(payload));
+    expect(project.activeMap.paintAt(1, 2)).toBe('#');
+  });
+
+  it('rejects an unknown field on a paint entry', () => {
+    const payload = basePayload({
+      paint: [{ x: 1, y: 2, char: '#', extra: true }],
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('rejects a paint entry missing a required field', () => {
+    const payload = basePayload({
+      paint: [{ x: 1, char: '#' }], // no y
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('rejects a non-integer x/y on a paint entry', () => {
+    const payload = basePayload({
+      paint: [{ x: 1.5, y: 2, char: '#' }],
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('rejects a paint char that is not exactly one character', () => {
+    for (const bad of ['', 'ab']) {
+      const payload = basePayload({
+        paint: [{ x: 1, y: 2, char: bad }],
+      });
+      expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+    }
+  });
+
+  it('rejects a non-array "paint"', () => {
+    const payload = basePayload({ paint: 'not-an-array' });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+});
+
 describe('string and enum validation (every field the spec types as a string)', () => {
   it('rejects a non-string note "text"', () => {
     // { "id": 3, "x": 1, "y": 2, "text": 47 } — passes numeric/required

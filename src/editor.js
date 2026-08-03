@@ -24,7 +24,18 @@ export const MODE_WALL = 'WALL';
 export const MODE_DOOR = 'DOOR';
 export const MODE_TEXT = 'TEXT';
 export const MODE_TRANSITION = 'TRANSITION';
-export const MODES = [MODE_SELECT, MODE_ROOM, MODE_WALL, MODE_DOOR, MODE_TEXT, MODE_TRANSITION];
+export const MODE_PAINT = 'PAINT';
+export const MODES = [
+  MODE_SELECT,
+  MODE_ROOM,
+  MODE_WALL,
+  MODE_DOOR,
+  MODE_TEXT,
+  MODE_TRANSITION,
+  MODE_PAINT,
+];
+
+export const DEFAULT_PAINT_CHAR = '#';
 
 // Transitions/zones are excluded on purpose — see "Deviations" #3: v1 has
 // no field spec or resize affordance for them, so they are never selected.
@@ -109,6 +120,7 @@ export class Editor {
     this._fieldSnapshot = null;
     this.lastOutcome = '';
     this.pendingFocusField = null;
+    this.paintChar = DEFAULT_PAINT_CHAR;
   }
 
   /** Replace the entire session in place — used by document-controller.js's
@@ -148,6 +160,15 @@ export class Editor {
     }
     this._cancelActiveDrag();
     this.mode = mode;
+  }
+
+  /** The glyph the Brush (MODE_PAINT) stamps on the next click/drag —
+   * set from the palette picker (app.js), read back to show which
+   * palette button is "active." Not validated beyond "a string": an
+   * empty string would just make every future stamp an eraser, which is
+   * harmless, not a real invariant to guard. */
+  setPaintChar(char) {
+    this.paintChar = char;
   }
 
   // ---------------------------------------------------------- undo/redo
@@ -199,13 +220,19 @@ export class Editor {
     }
   }
 
-  /** Shared by `pointerCancel()` and `setMode()`: a `move`/`resize` has
-   * already pushed undo and mutated the model by the time either can
-   * happen mid-gesture, so both must pop that snapshot and restore it,
-   * not just drop the drag state. A `draw-room`/`draw-wall` preview never
-   * touched the model, so cancelling one is just discarding it. */
+  /** Shared by `pointerCancel()` and `setMode()`: a `move`/`resize`/`paint`
+   * has already pushed undo and mutated the model by the time either can
+   * happen mid-gesture, so all three must pop that snapshot and restore
+   * it, not just drop the drag state — `paint` mutates continuously as
+   * the pointer moves (unlike `draw-room`/`draw-wall`, which only ever
+   * touch the model once, at the end), so it needs the same revert path.
+   * A `draw-room`/`draw-wall` preview never touched the model, so
+   * cancelling one is just discarding it. */
   _cancelActiveDrag() {
-    if (this.drag !== null && (this.drag.kind === 'move' || this.drag.kind === 'resize')) {
+    if (
+      this.drag !== null &&
+      (this.drag.kind === 'move' || this.drag.kind === 'resize' || this.drag.kind === 'paint')
+    ) {
       const snapshot = this.history.takeLast();
       if (snapshot !== null) this._restoreProjectFromDict(snapshot);
     }
@@ -269,6 +296,12 @@ export class Editor {
     if (this.mode === MODE_DOOR) return this._toggleDoor(x, y);
     if (this.mode === MODE_TEXT) return this._placeOrEditText(x, y);
     if (this.mode === MODE_TRANSITION) return this._placeOrEditTransition(x, y);
+    if (this.mode === MODE_PAINT) {
+      this._pushUndo();
+      this.drag = { kind: 'paint', start: [x, y], current: [x, y] };
+      this.plan.setPaint(x, y, this.paintChar);
+      return;
+    }
   }
 
   pointerMove(rawX, rawY) {
@@ -278,6 +311,7 @@ export class Editor {
     this.drag.current = [x, y];
     if (this.drag.kind === 'move') this._applyMove(x, y);
     else if (this.drag.kind === 'resize') this._applyResize(x, y);
+    else if (this.drag.kind === 'paint') this.plan.setPaint(x, y, this.paintChar);
   }
 
   pointerUp(rawX, rawY) {
@@ -288,7 +322,9 @@ export class Editor {
     if (drag.kind === 'draw-room') return this._finishDrawRoom(drag.start, [x, y]);
     if (drag.kind === 'draw-wall') return this._finishDrawWall(drag.start, [x, y]);
     if (drag.kind === 'draw-transition') return this._finishDrawTransition(drag.start, [x, y]);
-    if (drag.kind === 'move' || drag.kind === 'resize') this._dropNoopUndo();
+    if (drag.kind === 'move' || drag.kind === 'resize' || drag.kind === 'paint') {
+      this._dropNoopUndo();
+    }
   }
 
   pointerCancel() {

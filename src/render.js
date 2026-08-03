@@ -31,6 +31,7 @@ export const KIND_EMPTY = 'empty';
 export const KIND_WALL = 'wall';
 export const KIND_DOOR = 'door';
 export const KIND_TEXT = 'text';
+export const KIND_PAINT = 'paint';
 
 export function newMaskGrid(cols, rows) {
   return Array.from({ length: rows }, () => new Array(cols).fill(0));
@@ -313,6 +314,16 @@ export function renderGrid(plan) {
   for (const spot of plan.transitions) {
     for (const [x, y, line] of transitionLabelLayout(spot)) {
       placeTextOverBlankOnly(grid, x, y, line);
+    }
+  }
+  // Paint is the topmost layer, by design (confirmed with the user):
+  // a brush stamp always wins over a wall/door/room-label/note/
+  // transition-label already drawn at that cell, unlike every other
+  // placement above.
+  for (const [key, char] of plan.paint) {
+    const [x, y] = key.split(',').map(Number);
+    if (y >= 0 && y < plan.rows && x >= 0 && x < plan.cols) {
+      grid[y][x] = [char, KIND_PAINT];
     }
   }
   return grid;
