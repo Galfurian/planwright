@@ -157,7 +157,19 @@ export function redraw(
  * touch drag) all end the active gesture through the same path, so
  * neither a stuck pan nor a stuck editor drag can survive an abnormal
  * end. `onChange` runs after every resolved step so the caller can
- * redraw. */
+ * redraw.
+ *
+ * The middle button doubles as delete-on-click: it still starts a
+ * `'pan'` gesture like always (so a middle-button *drag* pans exactly as
+ * before), but tracks whether it actually moved past PAN_CLICK_THRESHOLD
+ * pixels, the same click-vs-drag distinction overmap-view.js uses for
+ * its own cards. A middle-button press that ends without moving deletes
+ * whatever's under the cursor (editor.deleteAt) instead of panning by
+ * (approximately) zero pixels — this is a no-op today, but is the only
+ * way a middle click could otherwise be observed at all. Left-button
+ * panning (the Space-modifier case) never triggers this: the gesture
+ * still records which button started it, and only a real button-1 press
+ * qualifies at pointerup. */
 export function attachPointerEvents(
   viewport,
   camera,
@@ -165,7 +177,8 @@ export function attachPointerEvents(
   onChange,
   { isPanModifierActive = () => false } = {},
 ) {
-  let active = null; // { kind: 'pan' | 'edit', pointerId, anchor? }
+  const PAN_CLICK_THRESHOLD = 5;
+  let active = null; // { kind: 'pan' | 'edit', pointerId, button?, origin?, anchor?, dragged? }
 
   function cellFromClient(clientX, clientY) {
     const rect = viewport.getBoundingClientRect();
@@ -175,7 +188,14 @@ export function attachPointerEvents(
   viewport.addEventListener('pointerdown', (event) => {
     if (active !== null) return; // one gesture at a time
     if (event.button === 1 || (event.button === 0 && isPanModifierActive())) {
-      active = { kind: 'pan', pointerId: event.pointerId, anchor: [event.clientX, event.clientY] };
+      active = {
+        kind: 'pan',
+        pointerId: event.pointerId,
+        button: event.button,
+        origin: [event.clientX, event.clientY],
+        anchor: [event.clientX, event.clientY],
+        dragged: false,
+      };
       viewport.setPointerCapture(event.pointerId);
       event.preventDefault();
       return;
@@ -192,6 +212,12 @@ export function attachPointerEvents(
   viewport.addEventListener('pointermove', (event) => {
     if (active === null || event.pointerId !== active.pointerId) return;
     if (active.kind === 'pan') {
+      if (!active.dragged) {
+        const [ox, oy] = active.origin;
+        if (Math.hypot(event.clientX - ox, event.clientY - oy) >= PAN_CLICK_THRESHOLD) {
+          active.dragged = true;
+        }
+      }
       camera.pan(event.clientX - active.anchor[0], event.clientY - active.anchor[1]);
       active.anchor = [event.clientX, event.clientY];
       onChange();
@@ -204,9 +230,16 @@ export function attachPointerEvents(
 
   viewport.addEventListener('pointerup', (event) => {
     if (active === null || event.pointerId !== active.pointerId) return;
-    const kind = active.kind;
+    const finished = active;
     active = null;
-    if (kind !== 'edit') return;
+    if (finished.kind === 'pan') {
+      if (finished.button === 1 && !finished.dragged) {
+        const [x, y] = cellFromClient(event.clientX, event.clientY);
+        editor.deleteAt(x, y);
+        onChange();
+      }
+      return;
+    }
     const [x, y] = cellFromClient(event.clientX, event.clientY);
     editor.pointerUp(x, y);
     onChange();

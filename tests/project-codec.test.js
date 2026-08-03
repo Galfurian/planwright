@@ -414,6 +414,40 @@ describe('string and enum validation (every field the spec types as a string)', 
     expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
   });
 
+  it('rejects a room/segment "style" that is a string but not "single"/"double"', () => {
+    const payload = basePayload({
+      rooms: [{ id: 1, x: 0, y: 0, w: 5, h: 5, style: 'triple' }],
+      segments: [{ id: 2, x1: 0, y1: 0, x2: 5, y2: 0, style: 'thick' }],
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('rejects a non-string room/segment "style"', () => {
+    const payload = basePayload({
+      rooms: [{ id: 1, x: 0, y: 0, w: 5, h: 5, style: 7 }],
+    });
+    expect(() => deserializeProject(JSON.stringify(payload))).toThrow(ProjectFormatError);
+  });
+
+  it('accepts every valid room/segment style value, and defaults to single when absent', () => {
+    for (const style of ['single', 'double']) {
+      const payload = basePayload({
+        rooms: [{ id: 1, x: 0, y: 0, w: 5, h: 5, style }],
+        segments: [{ id: 2, x1: 0, y1: 0, x2: 5, y2: 0, style }],
+      });
+      const project = deserializeProject(JSON.stringify(payload));
+      expect(project.activeMap.rooms[0].style).toBe(style);
+      expect(project.activeMap.segments[0].style).toBe(style);
+    }
+    const payload = basePayload({
+      rooms: [{ id: 1, x: 0, y: 0, w: 5, h: 5 }],
+      segments: [{ id: 2, x1: 0, y1: 0, x2: 5, y2: 0 }],
+    });
+    const project = deserializeProject(JSON.stringify(payload));
+    expect(project.activeMap.rooms[0].style).toBe('single');
+    expect(project.activeMap.segments[0].style).toBe('single');
+  });
+
   it('every rejection in this describe block is a ProjectFormatError raised before Project.fromDict runs', () => {
     // A blanket check that these failures are all caught by validation,
     // not by an unrelated native TypeError surfacing partway through

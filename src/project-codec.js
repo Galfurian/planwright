@@ -20,13 +20,14 @@ export const FORMAT_V3 = 'floorplan-editor-v3';
 export class ProjectFormatError extends Error {}
 
 const VALID_DOOR_EDGES = new Set(['top', 'right', 'bottom', 'left']);
+const VALID_WALL_STYLES = new Set(['single', 'double']);
 
 const OBJECT_SCHEMAS = {
   room: {
     required: ['id', 'x', 'y', 'w', 'h'],
-    optional: ['label', 'description'],
+    optional: ['label', 'description', 'style'],
     numeric: ['id', 'x', 'y', 'w', 'h'],
-    strings: ['label', 'description'],
+    strings: ['label', 'description', 'style'],
   },
   door: {
     required: ['offset'],
@@ -36,9 +37,9 @@ const OBJECT_SCHEMAS = {
   },
   segment: {
     required: ['id', 'x1', 'y1', 'x2', 'y2'],
-    optional: [],
+    optional: ['style'],
     numeric: ['id', 'x1', 'y1', 'x2', 'y2'],
-    strings: [],
+    strings: ['style'],
   },
   note: {
     required: ['id', 'x', 'y', 'text'],
@@ -141,6 +142,16 @@ function validateObject(kind, obj, index, mapName) {
     throw new ProjectFormatError(
       `Map ${JSON.stringify(mapName)}: paint[${index}].char must be exactly one character, ` +
         `got ${JSON.stringify(obj.char)}.`,
+    );
+  }
+  if (
+    (kind === 'room' || kind === 'segment') &&
+    'style' in obj &&
+    !VALID_WALL_STYLES.has(obj.style)
+  ) {
+    throw new ProjectFormatError(
+      `Map ${JSON.stringify(mapName)}: ${kind}[${index}].style must be "single" or "double", ` +
+        `got ${JSON.stringify(obj.style)}.`,
     );
   }
 }

@@ -176,6 +176,21 @@ describe('ROOM mode: draw-room drag', () => {
     editor.pointerUp(1, 5);
     expect(editor.plan.rooms.length).toBe(0);
   });
+
+  it('defaults to a single-line style, and draws a double-line room once selected', () => {
+    const project = Project.new(20, 20, 'floor0');
+    const editor = new Editor(project);
+    expect(editor.drawStyle).toBe('single');
+    editor.setMode(MODE_ROOM);
+    editor.pointerDown(1, 1);
+    editor.pointerUp(6, 5);
+    expect(editor.plan.rooms[0].style).toBe('single');
+
+    editor.setDrawStyle('double');
+    editor.pointerDown(8, 1);
+    editor.pointerUp(13, 5);
+    expect(editor.plan.rooms[1].style).toBe('double');
+  });
 });
 
 describe('WALL mode: draw-wall drag', () => {
@@ -198,6 +213,17 @@ describe('WALL mode: draw-wall drag', () => {
     editor.pointerDown(2, 2);
     editor.pointerUp(2, 2);
     expect(editor.plan.segments.length).toBe(0);
+  });
+
+  it('draws a double-line wall once setDrawStyle picks it, sharing the setting with Room mode', () => {
+    const project = Project.new(20, 20, 'floor0');
+    const editor = new Editor(project);
+    editor.setMode(MODE_WALL);
+    editor.setDrawStyle('double');
+    editor.pointerDown(0, 0);
+    editor.pointerMove(5, 0);
+    editor.pointerUp(5, 0);
+    expect(editor.plan.segments[0].style).toBe('double');
   });
 });
 
@@ -456,6 +482,70 @@ describe('deleteSelection', () => {
   it('is a no-op with nothing selected', () => {
     const editor = new Editor(Project.new());
     expect(editor.deleteSelection()).toBe(false);
+  });
+});
+
+describe('deleteAt (middle-click delete, no prior selection needed)', () => {
+  it('erases a painted glyph first, leaving the room underneath untouched', () => {
+    const { project, roomId } = projectWithRoom();
+    const editor = new Editor(project);
+    editor.plan.setPaint(2, 2, '#');
+    expect(editor.deleteAt(2, 2)).toBe(true);
+    expect(editor.plan.paintAt(2, 2)).toBeNull();
+    expect(editor.plan.getRoom(roomId)).not.toBeNull();
+  });
+
+  it('removes a door when there is no paint on top of it', () => {
+    const { project } = projectWithRoom(2, 1, 10, 4);
+    const editor = new Editor(project);
+    editor.plan.toggleDoor(5, 1);
+    expect(editor.plan.doors.length).toBe(1);
+    expect(editor.deleteAt(5, 1)).toBe(true);
+    expect(editor.plan.doors).toEqual([]);
+  });
+
+  it('deletes the topmost selectable object when there is no paint or door', () => {
+    const { project, roomId } = projectWithRoom();
+    const editor = new Editor(project);
+    expect(editor.deleteAt(3, 3)).toBe(true);
+    expect(editor.plan.getRoom(roomId)).toBeNull();
+  });
+
+  it('clears the selection if the deleted object was selected', () => {
+    const { project, roomId } = projectWithRoom();
+    const editor = new Editor(project);
+    editor.pointerDown(3, 3);
+    editor.pointerUp(3, 3);
+    expect(editor.selection).toEqual(['room', roomId]);
+    editor.deleteAt(3, 3);
+    expect(editor.selection).toBeNull();
+  });
+
+  it('leaves selection untouched when deleting a different object', () => {
+    const { project, roomId } = projectWithRoom(2, 2, 6, 6);
+    const editor = new Editor(project);
+    const note = editor.plan.addNote(15, 15, 'hi');
+    editor.pointerDown(3, 3);
+    editor.pointerUp(3, 3);
+    expect(editor.selection).toEqual(['room', roomId]);
+    editor.deleteAt(15, 15);
+    expect(editor.plan.getNote(note.id)).toBeNull();
+    expect(editor.selection).toEqual(['room', roomId]);
+  });
+
+  it('is a no-op on empty floor and does not push an undo entry', () => {
+    const editor = new Editor(Project.new());
+    expect(editor.deleteAt(3, 3)).toBe(false);
+    expect(editor.undo()).toBe(false);
+  });
+
+  it('is undo-able as a single step', () => {
+    const { project, roomId } = projectWithRoom();
+    const editor = new Editor(project);
+    editor.deleteAt(3, 3);
+    expect(editor.plan.getRoom(roomId)).toBeNull();
+    expect(editor.undo()).toBe(true);
+    expect(editor.plan.getRoom(roomId)).not.toBeNull();
   });
 });
 

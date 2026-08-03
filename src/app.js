@@ -632,10 +632,56 @@ function syncPaintPaletteSelection() {
   }
 }
 
+/** The sidebar shown in Room/Wall mode — a "Line style" picker (Single/
+ * Double) sharing editor.drawStyle between both tools, per the user's
+ * own framing ("same tool, just drawn with a different line weight").
+ * Reuses the Brush palette's small-square-button styling (same CSS
+ * classes) rather than introducing a near-duplicate widget. Like
+ * buildPaintPalette(), this replaces the whole info panel — whatever's
+ * currently selected keeps its own fields once you switch back to
+ * Select mode, this is just not the place they're shown. */
+function buildDrawStylePanel() {
+  infoPanel.textContent = '';
+  for (const key of Object.keys(fieldElements)) delete fieldElements[key];
+
+  const label = document.createElement('label');
+  label.textContent = 'Line style';
+  infoPanel.appendChild(label);
+
+  const row = document.createElement('div');
+  row.className = 'paint-symbols';
+  addDrawStyleButton(row, 'single', '─', 'Single line');
+  addDrawStyleButton(row, 'double', '═', 'Double line');
+  infoPanel.appendChild(row);
+  syncDrawStyleSelection();
+}
+
+function addDrawStyleButton(container, style, displayChar, title) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'paint-symbol-btn';
+  button.title = title;
+  button.textContent = displayChar;
+  button.dataset.style = style;
+  button.addEventListener('click', () => {
+    editor.setDrawStyle(style);
+    syncDrawStyleSelection();
+  });
+  container.appendChild(button);
+  return button;
+}
+
+function syncDrawStyleSelection() {
+  for (const button of infoPanel.querySelectorAll('.paint-symbol-btn[data-style]')) {
+    button.classList.toggle('active', button.dataset.style === editor.drawStyle);
+  }
+}
+
 function buildFieldElements() {
   infoPanel.textContent = '';
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
   if (editor.mode === MODE_PAINT) return buildPaintPalette();
+  if (editor.mode === MODE_ROOM || editor.mode === MODE_WALL) return buildDrawStylePanel();
   if (editor.selection === null) {
     const empty = document.createElement('p');
     empty.className = 'text-dim';
@@ -729,14 +775,16 @@ function syncInfoPanel() {
   const key =
     editor.mode === MODE_PAINT
       ? 'paint'
-      : editor.selection
-        ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
-        : null;
+      : editor.mode === MODE_ROOM || editor.mode === MODE_WALL
+        ? `draw-style:${editor.mode}`
+        : editor.selection
+          ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
+          : null;
   if (key !== currentSelectionKey) {
     currentSelectionKey = key;
     buildFieldElements();
   }
-  if (editor.mode === MODE_PAINT) return;
+  if (editor.mode === MODE_PAINT || editor.mode === MODE_ROOM || editor.mode === MODE_WALL) return;
   if (!editor.isFieldSessionOpen) {
     const values = editor.fieldValues();
     if (values !== null) {

@@ -70,6 +70,7 @@ npm run check   # format check + lint + tests
 | Mouse wheel                | Zoom the content                                                        |
 | `F`                        | Fit the whole plan in the window                                        |
 | `Del` / `Backspace`        | Delete the selection                                                    |
+| Middle-click               | Delete whatever's at that cell, no selection needed                     |
 | `B`                        | Drag opposite corners to draw a new room                                |
 | `W`                        | Drag a horizontal or vertical standalone wall segment                   |
 | `D`                        | Click a room wall to toggle a door                                      |
@@ -85,6 +86,20 @@ npm run check   # format check + lint + tests
 
 Doors (`D`) can be toggled on a room wall or a standalone wall segment
 (`W`) alike.
+
+Middle-click deletes in every mode, not just Select: whatever's under the
+cursor goes, in the same order render.js draws on top — a painted glyph
+first, then a door, then the topmost room/wall/note/transition — with no
+prior selection required.
+
+Room (`B`) and Wall (`W`) can each draw in a single or double line
+weight: the sidebar shows a "Line style" picker (Single/Double) while
+either mode is active, shared between the two, defaulting to Single.
+Already-drawn rooms/walls keep whatever style they were created with.
+Where a single-style and a double-style wall meet, the junction renders
+with the matching Unicode mixed-weight character (e.g. `╞`, `╒`)
+automatically, the same way two single-style walls already merge into a
+plain `├` or `┬`.
 
 ## Maps and transitions
 
@@ -110,12 +125,18 @@ pointed at it in sync.
 The **Brush** (`U`) stamps a single character onto the grid, freeform —
 click or drag to paint a stroke, one undo step per stroke. The sidebar
 shows a palette picker: a dropdown to choose which named set is showing
-(box-drawing single/double lines, shading blocks, or a themed Nature/
-Dungeon/Buildings symbol set) and small square buttons for each symbol in
-it, plus a dedicated Eraser. Unlike everything else on the map, a painted
-glyph always overwrites whatever was already there — a wall, a door, a
-room label, even a transition label — and is part of the exported ASCII/
-Markdown, the same as a wall.
+(box-drawing single/heavy/dashed/arcs & diagonals/double lines, shading
+blocks, or a themed Nature/Dungeon/Buildings symbol set) and small
+square buttons for each symbol in it, plus a dedicated Eraser. The
+box-drawing sets deliberately exclude every character that mixes a light
+and a heavy line in one glyph (only pure-light, pure-heavy, or pure-
+double glyphs are offered) — those mixed-weight junctions aren't
+something the Brush composes automatically, unlike the single/double
+mix Room and Wall produce on their own (see "Main controls" above).
+Unlike everything else on the map, a painted glyph always overwrites
+whatever was already there — a wall, a door, a room label, even a
+transition label — and is part of the exported ASCII/Markdown, the same
+as a wall.
 
 ## Markdown export
 

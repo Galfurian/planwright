@@ -120,6 +120,7 @@ describe('attachPointerEvents', () => {
       pointerMove: vi.fn(),
       pointerUp: vi.fn(),
       pointerCancel: vi.fn(),
+      deleteAt: vi.fn(),
     };
   });
 
@@ -260,6 +261,58 @@ describe('attachPointerEvents', () => {
       fireOn(viewport, 'pointerdown', { pointerId: 1, button: 1, clientX: 0, clientY: 0 });
       fireOn(viewport, 'lostpointercapture', { pointerId: 1 });
       expect(editor.pointerCancel).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('middle-click deletes whatever is under the cursor', () => {
+    it('a middle-button press-and-release with no movement calls editor.deleteAt at that cell', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [3, 4]) };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      fireOn(viewport, 'pointerdown', { pointerId: 1, button: 1, clientX: 10, clientY: 10 });
+      fireOn(viewport, 'pointerup', { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(editor.deleteAt).toHaveBeenCalledWith(3, 4);
+    });
+
+    it('calls onChange after a middle-click delete', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [0, 0]) };
+      const onChange = vi.fn();
+      attachPointerEvents(viewport, camera, editor, onChange);
+      fireOn(viewport, 'pointerdown', { pointerId: 1, button: 1, clientX: 10, clientY: 10 });
+      onChange.mockClear();
+      fireOn(viewport, 'pointerup', { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('a middle-button drag past the threshold pans and does not delete on release', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [0, 0]) };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      fireOn(viewport, 'pointerdown', { pointerId: 1, button: 1, clientX: 10, clientY: 10 });
+      fireOn(viewport, 'pointermove', { pointerId: 1, clientX: 30, clientY: 10 }); // 20px, past the 5px threshold
+      expect(camera.pan).toHaveBeenCalled();
+      fireOn(viewport, 'pointerup', { pointerId: 1, clientX: 30, clientY: 10 });
+      expect(editor.deleteAt).not.toHaveBeenCalled();
+    });
+
+    it('a movement below the threshold still counts as a click and deletes', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [1, 1]) };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      fireOn(viewport, 'pointerdown', { pointerId: 1, button: 1, clientX: 10, clientY: 10 });
+      fireOn(viewport, 'pointermove', { pointerId: 1, clientX: 12, clientY: 10 }); // 2px, below threshold
+      fireOn(viewport, 'pointerup', { pointerId: 1, clientX: 12, clientY: 10 });
+      expect(editor.deleteAt).toHaveBeenCalledWith(1, 1);
+    });
+
+    it('left button + pan modifier does not delete on a plain click, only real middle-clicks do', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [0, 0]) };
+      attachPointerEvents(viewport, camera, editor, () => {}, { isPanModifierActive: () => true });
+      fireOnCell('pointerdown', 2, 2);
+      fireOn(viewport, 'pointerup', { pointerId: 1, clientX: 45, clientY: 45 });
+      expect(editor.deleteAt).not.toHaveBeenCalled();
     });
   });
 });

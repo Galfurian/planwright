@@ -29,6 +29,89 @@ export const PAINT_PALETTES = [
           sym('┬', 'Horizontal and down'),
           sym('┴', 'Horizontal and up'),
           sym('┼', 'Horizontal and vertical'),
+          sym('╴', 'Left stub'),
+          sym('╵', 'Up stub'),
+          sym('╶', 'Right stub'),
+          sym('╷', 'Down stub'),
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Box Drawing (Heavy)',
+    groups: [
+      {
+        name: null,
+        symbols: [
+          sym('━', 'Horizontal line (heavy)'),
+          sym('┃', 'Vertical line (heavy)'),
+          sym('┏', 'Upper-left corner (heavy)'),
+          sym('┓', 'Upper-right corner (heavy)'),
+          sym('┗', 'Lower-left corner (heavy)'),
+          sym('┛', 'Lower-right corner (heavy)'),
+          sym('┣', 'Vertical and right (heavy)'),
+          sym('┫', 'Vertical and left (heavy)'),
+          sym('┳', 'Horizontal and down (heavy)'),
+          sym('┻', 'Horizontal and up (heavy)'),
+          sym('╋', 'Horizontal and vertical (heavy)'),
+          sym('╸', 'Left stub (heavy)'),
+          sym('╹', 'Up stub (heavy)'),
+          sym('╺', 'Right stub (heavy)'),
+          sym('╻', 'Down stub (heavy)'),
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Box Drawing (Dashed)',
+    groups: [
+      {
+        name: 'Triple dash',
+        symbols: [
+          sym('┄', 'Horizontal triple dash (light)'),
+          sym('┅', 'Horizontal triple dash (heavy)'),
+          sym('┆', 'Vertical triple dash (light)'),
+          sym('┇', 'Vertical triple dash (heavy)'),
+        ],
+      },
+      {
+        name: 'Quadruple dash',
+        symbols: [
+          sym('┈', 'Horizontal quadruple dash (light)'),
+          sym('┉', 'Horizontal quadruple dash (heavy)'),
+          sym('┊', 'Vertical quadruple dash (light)'),
+          sym('┋', 'Vertical quadruple dash (heavy)'),
+        ],
+      },
+      {
+        name: 'Double dash',
+        symbols: [
+          sym('╌', 'Horizontal double dash (light)'),
+          sym('╍', 'Horizontal double dash (heavy)'),
+          sym('╎', 'Vertical double dash (light)'),
+          sym('╏', 'Vertical double dash (heavy)'),
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Box Drawing (Arcs & Diagonals)',
+    groups: [
+      {
+        name: 'Arcs',
+        symbols: [
+          sym('╭', 'Arc, upper-left corner'),
+          sym('╮', 'Arc, upper-right corner'),
+          sym('╯', 'Arc, lower-right corner'),
+          sym('╰', 'Arc, lower-left corner'),
+        ],
+      },
+      {
+        name: 'Diagonals',
+        symbols: [
+          sym('╱', 'Diagonal, rising'),
+          sym('╲', 'Diagonal, falling'),
+          sym('╳', 'Diagonal cross'),
         ],
       },
     ],

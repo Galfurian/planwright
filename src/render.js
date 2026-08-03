@@ -27,6 +27,79 @@ const MASK_TO_CHAR = new Map([
   [UP | RIGHT | DOWN | LEFT, '┼'],
 ]);
 
+/** Pure double-line walls (a 'double'-style room/segment, with no single
+ * wall sharing any of its cells) — same key shapes as MASK_TO_CHAR, the
+ * double-weight glyph for each. Unicode has no dedicated single-direction
+ * double "stub" character (the light set's ╴╵╶╷ have no double
+ * counterpart), so a lone double stub is approximated by the straight
+ * double line for that axis (║ for a vertical stub, ═ for a horizontal
+ * one) — visually the closest available glyph. */
+const MASK_TO_CHAR_DOUBLE = new Map([
+  [UP, '║'],
+  [RIGHT, '═'],
+  [DOWN, '║'],
+  [LEFT, '═'],
+  [UP | DOWN, '║'],
+  [LEFT | RIGHT, '═'],
+  [RIGHT | DOWN, '╔'],
+  [LEFT | DOWN, '╗'],
+  [RIGHT | UP, '╚'],
+  [LEFT | UP, '╝'],
+  [RIGHT | DOWN | LEFT, '╦'],
+  [UP | DOWN | LEFT, '╣'],
+  [UP | RIGHT | LEFT, '╩'],
+  [UP | RIGHT | DOWN, '╠'],
+  [UP | RIGHT | DOWN | LEFT, '╬'],
+]);
+
+/** Genuine single/double mixed-weight junctions: Unicode's own "BOX
+ * DRAWINGS ... SINGLE AND ... DOUBLE" characters, which only exist where
+ * one full axis is single and the other full axis is double (a corner,
+ * a T, or a cross) — never a straight run split single/double along one
+ * axis, which has no representable glyph (see charForMasks' fallback).
+ * Keyed by `${singleMask}:${doubleMask}`. Deliberately excludes every
+ * mixed *light/heavy* (bold) character per an explicit instruction: only
+ * single/double mixing is in scope. */
+const MIXED_CHAR = new Map([
+  [`${DOWN}:${RIGHT}`, '╒'],
+  [`${RIGHT}:${DOWN}`, '╓'],
+  [`${DOWN}:${LEFT}`, '╕'],
+  [`${LEFT}:${DOWN}`, '╖'],
+  [`${UP}:${RIGHT}`, '╘'],
+  [`${RIGHT}:${UP}`, '╙'],
+  [`${UP}:${LEFT}`, '╛'],
+  [`${LEFT}:${UP}`, '╜'],
+  [`${UP | DOWN}:${RIGHT}`, '╞'],
+  [`${RIGHT}:${UP | DOWN}`, '╟'],
+  [`${UP | DOWN}:${LEFT}`, '╡'],
+  [`${LEFT}:${UP | DOWN}`, '╢'],
+  [`${DOWN}:${LEFT | RIGHT}`, '╤'],
+  [`${LEFT | RIGHT}:${DOWN}`, '╥'],
+  [`${UP}:${LEFT | RIGHT}`, '╧'],
+  [`${LEFT | RIGHT}:${UP}`, '╨'],
+  [`${UP | DOWN}:${LEFT | RIGHT}`, '╪'],
+  [`${LEFT | RIGHT}:${UP | DOWN}`, '╫'],
+]);
+
+/** The wall glyph for a cell given its single-style direction bitmask and
+ * its double-style one. The two never share a direction by the time this
+ * is called (see wallMasks' de-dup) — the same physical cell can still
+ * mix styles across *different* directions, e.g. a single-style room
+ * meeting a double-style one at a shared corner. */
+export function charForMasks(mask, doubleMask) {
+  if (doubleMask === 0) return MASK_TO_CHAR.get(mask) ?? '+';
+  if (mask === 0) return MASK_TO_CHAR_DOUBLE.get(doubleMask) ?? '+';
+  const mixed = MIXED_CHAR.get(`${mask}:${doubleMask}`);
+  if (mixed !== undefined) return mixed;
+  // No single glyph represents this exact split (e.g. three sides of a
+  // cross meet single and the fourth meets double, or a straight run is
+  // single on one half and double on the other) — round the whole
+  // junction up to the double style, the more visually prominent one,
+  // rather than silently drop one side's walls.
+  const combined = mask | doubleMask;
+  return MASK_TO_CHAR_DOUBLE.get(combined) ?? MASK_TO_CHAR.get(combined) ?? '+';
+}
+
 export const KIND_EMPTY = 'empty';
 export const KIND_WALL = 'wall';
 export const KIND_DOOR = 'door';
@@ -66,11 +139,28 @@ export function addSegmentWalls(masks, segment) {
   }
 }
 
+/** Two parallel bitmask grids — single-style walls and double-style ones
+ * — built by routing each room/segment to whichever grid matches its own
+ * `style`, via the same generic addRoomWalls/addSegmentWalls helpers
+ * either way. A direction claimed by both (two independently-styled
+ * walls overlapping the same cell/direction, an unusual but possible
+ * layout) has double win, since a cell can't render both a single and a
+ * double dash in the same direction at once. */
 export function wallMasks(plan) {
   const masks = newMaskGrid(plan.cols, plan.rows);
-  for (const room of plan.rooms) addRoomWalls(masks, room);
-  for (const segment of plan.segments) addSegmentWalls(masks, segment);
-  return masks;
+  const doubleMasks = newMaskGrid(plan.cols, plan.rows);
+  for (const room of plan.rooms) {
+    addRoomWalls(room.style === 'double' ? doubleMasks : masks, room);
+  }
+  for (const segment of plan.segments) {
+    addSegmentWalls(segment.style === 'double' ? doubleMasks : masks, segment);
+  }
+  for (let y = 0; y < plan.rows; y++) {
+    for (let x = 0; x < plan.cols; x++) {
+      masks[y][x] &= ~doubleMasks[y][x];
+    }
+  }
+  return { masks, doubleMasks };
 }
 
 /**
@@ -288,11 +378,11 @@ export function renderGrid(plan) {
   const grid = Array.from({ length: plan.rows }, () =>
     Array.from({ length: plan.cols }, () => [' ', KIND_EMPTY]),
   );
-  const masks = wallMasks(plan);
+  const { masks, doubleMasks } = wallMasks(plan);
   for (let y = 0; y < plan.rows; y++) {
     for (let x = 0; x < plan.cols; x++) {
-      if (masks[y][x]) {
-        grid[y][x] = [MASK_TO_CHAR.get(masks[y][x]) ?? '+', KIND_WALL];
+      if (masks[y][x] || doubleMasks[y][x]) {
+        grid[y][x] = [charForMasks(masks[y][x], doubleMasks[y][x]), KIND_WALL];
       }
     }
   }

@@ -36,6 +36,7 @@ export const MODES = [
 ];
 
 export const DEFAULT_PAINT_CHAR = '#';
+export const DEFAULT_DRAW_STYLE = 'single';
 
 // Transitions/zones are excluded on purpose — see "Deviations" #3: v1 has
 // no field spec or resize affordance for them, so they are never selected.
@@ -121,6 +122,7 @@ export class Editor {
     this.lastOutcome = '';
     this.pendingFocusField = null;
     this.paintChar = DEFAULT_PAINT_CHAR;
+    this.drawStyle = DEFAULT_DRAW_STYLE;
   }
 
   /** Replace the entire session in place — used by document-controller.js's
@@ -169,6 +171,16 @@ export class Editor {
    * harmless, not a real invariant to guard. */
   setPaintChar(char) {
     this.paintChar = char;
+  }
+
+  /** The wall weight the next drawn Room/Wall uses — 'single' or 'double',
+   * shared between MODE_ROOM and MODE_WALL (one picker in the sidebar,
+   * per the user's own framing: "same tool, still ROOM/WALL, just drawn
+   * with a different line weight"). Read by _finishDrawRoom/
+   * _finishDrawWall; already-drawn objects keep whatever style they were
+   * created with. */
+  setDrawStyle(style) {
+    this.drawStyle = style;
   }
 
   // ---------------------------------------------------------- undo/redo
@@ -270,6 +282,34 @@ export class Editor {
     this.plan.deleteObject(kind, objId);
     this.selection = null;
     return true;
+  }
+
+  /** Delete whatever's at (x, y) with no prior selection needed — the
+   * middle-click-delete gesture (grid.js). Checked in the same order
+   * renderGrid() draws on top: a painted glyph is the topmost layer, so
+   * it's erased first and nothing else there is touched; then a door;
+   * then the topmost selectable object (note/transition/room/segment,
+   * pickAt's existing priority — same as a plain click in Select mode).
+   * A no-op (nothing at that cell) drops the undo entry it just pushed,
+   * mirroring _toggleDoor's own success/failure bookkeeping. */
+  deleteAt(x, y) {
+    this._pushUndo();
+    if (this.plan.paintAt(x, y) !== null) {
+      this.plan.setPaint(x, y, null);
+      return true;
+    }
+    if (this.plan.removeDoorAt(x, y)) return true;
+    const picked = this.pickAt(x, y);
+    if (picked !== null) {
+      const [kind, objId] = picked;
+      this.plan.deleteObject(kind, objId);
+      if (this.selection !== null && this.selection[0] === kind && this.selection[1] === objId) {
+        this.selection = null;
+      }
+      return true;
+    }
+    this.history.takeLast();
+    return false;
   }
 
   _clampToPlan(x, y) {
@@ -419,7 +459,7 @@ export class Editor {
       return;
     }
     this._pushUndo();
-    const room = this.plan.addRoom(x1, y1, x2 - x1 + 1, y2 - y1 + 1);
+    const room = this.plan.addRoom(x1, y1, x2 - x1 + 1, y2 - y1 + 1, '', this.drawStyle);
     this.selection = ['room', room.id];
   }
 
@@ -430,7 +470,13 @@ export class Editor {
       return;
     }
     this._pushUndo();
-    const segment = this.plan.addSegment(start[0], start[1], endpoint[0], endpoint[1]);
+    const segment = this.plan.addSegment(
+      start[0],
+      start[1],
+      endpoint[0],
+      endpoint[1],
+      this.drawStyle,
+    );
     this.selection = ['segment', segment.id];
   }
 

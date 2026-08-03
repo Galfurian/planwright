@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { FloorPlan } from '../src/model.js';
-import { renderAscii, renderGrid } from '../src/render.js';
+import { FloorPlan, UP, RIGHT, DOWN, LEFT } from '../src/model.js';
+import { renderAscii, renderGrid, charForMasks, wallMasks } from '../src/render.js';
 
 describe('single room', () => {
   it('renders as a box', () => {
@@ -301,5 +301,134 @@ describe('painted cells (the Brush) always win, in renderGrid/renderAscii', () =
     plan.setPaint(4, 4, '~'); // outside the room, elsewhere on the grid
     const after = renderGrid(plan);
     expect(after[0][0]).toEqual(before[0][0]); // the room's own wall corner, untouched
+  });
+});
+
+describe('charForMasks: the single/double wall-weight lookup', () => {
+  it('falls back to the pure-single table when there is no double at all', () => {
+    expect(charForMasks(0, 0)).toBe(' ');
+    expect(charForMasks(UP | RIGHT | DOWN | LEFT, 0)).toBe('┼');
+    expect(charForMasks(RIGHT | DOWN, 0)).toBe('┌');
+  });
+
+  it('uses the pure-double table, including approximated stubs, when there is no single at all', () => {
+    expect(charForMasks(0, LEFT | RIGHT)).toBe('═');
+    expect(charForMasks(0, UP | DOWN)).toBe('║');
+    expect(charForMasks(0, UP)).toBe('║'); // no dedicated double stub glyph exists
+    expect(charForMasks(0, RIGHT)).toBe('═');
+    expect(charForMasks(0, RIGHT | DOWN)).toBe('╔');
+    expect(charForMasks(0, LEFT | DOWN)).toBe('╗');
+    expect(charForMasks(0, RIGHT | UP)).toBe('╚');
+    expect(charForMasks(0, LEFT | UP)).toBe('╝');
+    expect(charForMasks(0, UP | RIGHT | DOWN | LEFT)).toBe('╬');
+  });
+
+  it('returns every genuine Unicode single/double mixed-junction character', () => {
+    expect(charForMasks(DOWN, RIGHT)).toBe('╒');
+    expect(charForMasks(RIGHT, DOWN)).toBe('╓');
+    expect(charForMasks(DOWN, LEFT)).toBe('╕');
+    expect(charForMasks(LEFT, DOWN)).toBe('╖');
+    expect(charForMasks(UP, RIGHT)).toBe('╘');
+    expect(charForMasks(RIGHT, UP)).toBe('╙');
+    expect(charForMasks(UP, LEFT)).toBe('╛');
+    expect(charForMasks(LEFT, UP)).toBe('╜');
+    expect(charForMasks(UP | DOWN, RIGHT)).toBe('╞');
+    expect(charForMasks(RIGHT, UP | DOWN)).toBe('╟');
+    expect(charForMasks(UP | DOWN, LEFT)).toBe('╡');
+    expect(charForMasks(LEFT, UP | DOWN)).toBe('╢');
+    expect(charForMasks(DOWN, LEFT | RIGHT)).toBe('╤');
+    expect(charForMasks(LEFT | RIGHT, DOWN)).toBe('╥');
+    expect(charForMasks(UP, LEFT | RIGHT)).toBe('╧');
+    expect(charForMasks(LEFT | RIGHT, UP)).toBe('╨');
+    expect(charForMasks(UP | DOWN, LEFT | RIGHT)).toBe('╪');
+    expect(charForMasks(LEFT | RIGHT, UP | DOWN)).toBe('╫');
+  });
+
+  it('rounds an unrepresentable split (e.g. 3 sides single, 1 double) up to the double style', () => {
+    // UP|DOWN|LEFT single plus RIGHT double has no dedicated glyph (the
+    // mixed set only covers a clean single-axis/double-axis split) —
+    // combined, all 4 directions are present, rounded to the double cross.
+    expect(charForMasks(UP | DOWN | LEFT, RIGHT)).toBe('╬');
+  });
+});
+
+describe('single/double wall style: Room and WallSegment', () => {
+  it('a lone double-style room renders entirely in double box-drawing glyphs', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 6 });
+    plan.addRoom(0, 0, 7, 4, '', 'double');
+    expect(renderAscii(plan)).toBe('╔═════╗\n║     ║\n║     ║\n╚═════╝\n');
+  });
+
+  it('a lone single-style room is unaffected (explicit default)', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 6 });
+    plan.addRoom(0, 0, 7, 4, '', 'single');
+    expect(renderAscii(plan)).toBe('┌─────┐\n│     │\n│     │\n└─────┘\n');
+  });
+
+  it('two double-style rooms sharing an edge produce a pure-double junction', () => {
+    const plan = new FloorPlan({ cols: 16, rows: 6 });
+    plan.addRoom(0, 0, 7, 4, '', 'double');
+    plan.addRoom(6, 0, 7, 4, '', 'double');
+    expect(renderAscii(plan)).toBe('╔═════╦═════╗\n║     ║     ║\n║     ║     ║\n╚═════╩═════╝\n');
+  });
+
+  it('a double-style wall segment renders as a double line', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 4 });
+    plan.addSegment(1, 1, 6, 1, 'double');
+    const lines = renderAscii(plan).split('\n');
+    expect(lines[1]).toBe(' ══════');
+  });
+
+  it('a double room next to a single wall segment produces a real mixed T-junction glyph', () => {
+    // The room's right edge (x=4) is an interior cell at y=1 (not a
+    // corner), contributing UP|DOWN double; the attached single segment
+    // starts at the same cell going right, contributing RIGHT single —
+    // together, exactly Unicode's "VERTICAL DOUBLE AND RIGHT SINGLE".
+    const plan = new FloorPlan({ cols: 12, rows: 4 });
+    plan.addRoom(0, 0, 5, 4, '', 'double');
+    plan.addSegment(4, 1, 7, 1, 'single');
+    const grid = renderGrid(plan);
+    expect(grid[1][4]).toEqual(['╟', 'wall']);
+  });
+
+  it('a double wall meeting a single wall at a right angle produces a real mixed corner glyph', () => {
+    // The double horizontal segment's end cell contributes LEFT double;
+    // the single vertical segment's start cell (same point) contributes
+    // DOWN single — together, "DOWN SINGLE AND LEFT DOUBLE".
+    const plan = new FloorPlan({ cols: 10, rows: 10 });
+    plan.addSegment(0, 5, 4, 5, 'double');
+    plan.addSegment(4, 5, 4, 9, 'single');
+    const grid = renderGrid(plan);
+    expect(grid[5][4]).toEqual(['╕', 'wall']);
+  });
+
+  it('wallMasks routes single/double contributions to separate grids, and double wins an exact overlap', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 4 });
+    plan.addSegment(2, 1, 6, 1, 'single');
+    plan.addSegment(2, 1, 6, 1, 'double'); // exactly overlapping, opposite style
+    const { masks, doubleMasks } = wallMasks(plan);
+    for (let x = 2; x <= 6; x++) {
+      expect(masks[1][x]).toBe(0); // fully claimed by the double grid
+    }
+    expect(doubleMasks[1][3]).toBe(LEFT | RIGHT);
+    expect(renderAscii(plan).split('\n')[1]).toBe('  ═════');
+  });
+
+  it('round-trips a room and segment style through toDict/fromDict', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 10 });
+    const room = plan.addRoom(0, 0, 5, 4, '', 'double');
+    const segment = plan.addSegment(0, 6, 4, 6, 'double');
+    const restored = FloorPlan.fromDict(plan.toDict());
+    expect(restored.getRoom(room.id).style).toBe('double');
+    expect(restored.getSegment(segment.id).style).toBe('double');
+  });
+
+  it('defaults an old save file with no style field to single', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 10 });
+    plan.addRoom(0, 0, 5, 4);
+    const dict = plan.toDict();
+    delete dict.rooms[0].style;
+    const restored = FloorPlan.fromDict(dict);
+    expect(restored.rooms[0].style).toBe('single');
   });
 });

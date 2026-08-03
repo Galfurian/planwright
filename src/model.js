@@ -80,7 +80,7 @@ class RectBounds {
 }
 
 export class Room extends RectBounds {
-  constructor({ id, x, y, w, h, label = '', description = '' }) {
+  constructor({ id, x, y, w, h, label = '', description = '', style = 'single' }) {
     super();
     this.id = id;
     this.x = x;
@@ -89,6 +89,12 @@ export class Room extends RectBounds {
     this.h = h;
     this.label = label;
     this.description = description;
+    // 'single' or 'double' — which Unicode box-drawing weight render.js
+    // uses for this room's walls. Chosen at draw time (editor.js's
+    // drawStyle) and fixed thereafter; adjacent rooms/segments of
+    // different styles produce a mixed-weight junction character where
+    // their walls meet (see render.js's charForMasks).
+    this.style = style;
   }
 
   edgeLength(edge) {
@@ -126,6 +132,7 @@ export class Room extends RectBounds {
       h: this.h,
       label: this.label,
       description: this.description,
+      style: this.style,
     };
   }
 }
@@ -154,13 +161,14 @@ export class Door {
 }
 
 export class WallSegment extends RectBounds {
-  constructor({ id, x1, y1, x2, y2 }) {
+  constructor({ id, x1, y1, x2, y2, style = 'single' }) {
     super();
     this.id = id;
     this.x1 = x1;
     this.y1 = y1;
     this.x2 = x2;
     this.y2 = y2;
+    this.style = style; // see Room's `style` field for what this controls
   }
 
   get x() {
@@ -202,7 +210,7 @@ export class WallSegment extends RectBounds {
   }
 
   toDict() {
-    return { id: this.id, x1: this.x1, y1: this.y1, x2: this.x2, y2: this.y2 };
+    return { id: this.id, x1: this.x1, y1: this.y1, x2: this.x2, y2: this.y2, style: this.style };
   }
 }
 
@@ -460,11 +468,11 @@ export class FloorPlan {
     return this.getObject('room', roomId);
   }
 
-  addRoom(x, y, w, h, label = '') {
+  addRoom(x, y, w, h, label = '', style = 'single') {
     if (w < MIN_ROOM_SIZE || h < MIN_ROOM_SIZE) {
       throw new Error(`Rooms must be at least ${MIN_ROOM_SIZE}x${MIN_ROOM_SIZE} cells.`);
     }
-    const room = new Room({ id: this._newId(), x, y, w, h, label });
+    const room = new Room({ id: this._newId(), x, y, w, h, label, style });
     this.rooms.push(room);
     this._growToFit(room.right, room.bottom);
     this._touch();
@@ -531,6 +539,7 @@ export class FloorPlan {
           h: obj.h,
           label: obj.label,
           description: obj.description,
+          style: obj.style,
           doors: this.doors
             .filter((door) => door.room_id === obj.id)
             .map((door) => ({ edge: door.edge, offset: door.offset })),
@@ -542,6 +551,7 @@ export class FloorPlan {
           y: obj.y1 - minY,
           x2: obj.x2 - minX,
           y2: obj.y2 - minY,
+          style: obj.style,
           doors: this.doors
             .filter((door) => door.segment_id === obj.id)
             .map((door) => ({ offset: door.offset })),
@@ -567,14 +577,27 @@ export class FloorPlan {
     const created = [];
     for (const entry of payload) {
       if (entry.kind === 'room') {
-        const room = this.addRoom(x + entry.x, y + entry.y, entry.w, entry.h, entry.label ?? '');
+        const room = this.addRoom(
+          x + entry.x,
+          y + entry.y,
+          entry.w,
+          entry.h,
+          entry.label ?? '',
+          entry.style ?? 'single',
+        );
         room.description = entry.description ?? '';
         for (const door of entry.doors ?? []) {
           this.doors.push(new Door({ room_id: room.id, edge: door.edge, offset: door.offset }));
         }
         created.push(['room', room.id]);
       } else if (entry.kind === 'segment') {
-        const segment = this.addSegment(x + entry.x, y + entry.y, x + entry.x2, y + entry.y2);
+        const segment = this.addSegment(
+          x + entry.x,
+          y + entry.y,
+          x + entry.x2,
+          y + entry.y2,
+          entry.style ?? 'single',
+        );
         for (const door of entry.doors ?? []) {
           this.doors.push(new Door({ segment_id: segment.id, offset: door.offset }));
         }
@@ -609,9 +632,10 @@ export class FloorPlan {
     return room.doorCell(door.edge, door.offset);
   }
 
-  /** Add a door on a room wall or a standalone wall segment at (x, y), or
-   * remove the door already there. */
-  toggleDoor(x, y) {
+  /** Remove the door at (x, y) if one is there, without placing a new one
+   * on a bare wall cell (unlike toggleDoor) — used by the middle-click
+   * "delete whatever's here" gesture, which should never *add* anything. */
+  removeDoorAt(x, y) {
     for (const door of this.doors) {
       const cell = this.doorCell(door);
       if (cell !== null && cell[0] === x && cell[1] === y) {
@@ -620,6 +644,13 @@ export class FloorPlan {
         return true;
       }
     }
+    return false;
+  }
+
+  /** Add a door on a room wall or a standalone wall segment at (x, y), or
+   * remove the door already there. */
+  toggleDoor(x, y) {
+    if (this.removeDoorAt(x, y)) return true;
     for (const room of this.rooms) {
       const hit = room.edgeAt(x, y);
       if (hit !== null) {
@@ -646,7 +677,7 @@ export class FloorPlan {
     return this.getObject('segment', segmentId);
   }
 
-  addSegment(x1, y1, x2, y2) {
+  addSegment(x1, y1, x2, y2, style = 'single') {
     if (x1 !== x2 && y1 !== y2) {
       throw new Error('Wall segments must be horizontal or vertical.');
     }
@@ -656,7 +687,7 @@ export class FloorPlan {
     ].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     [x1, y1] = a;
     [x2, y2] = b;
-    const segment = new WallSegment({ id: this._newId(), x1, y1, x2, y2 });
+    const segment = new WallSegment({ id: this._newId(), x1, y1, x2, y2, style });
     this.segments.push(segment);
     this._growToFit(x2, y2);
     this._touch();

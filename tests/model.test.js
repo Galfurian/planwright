@@ -82,6 +82,18 @@ describe('room creation', () => {
     expect(plan.cols).toBeGreaterThanOrEqual(14);
     expect(plan.rows).toBeGreaterThanOrEqual(7);
   });
+
+  it('defaults to a single-line style', () => {
+    const plan = makePlan();
+    const room = plan.addRoom(2, 1, 10, 5);
+    expect(room.style).toBe('single');
+  });
+
+  it('accepts an explicit double-line style', () => {
+    const plan = makePlan();
+    const room = plan.addRoom(2, 1, 10, 5, '', 'double');
+    expect(room.style).toBe('double');
+  });
 });
 
 describe('room move/resize', () => {
@@ -254,6 +266,38 @@ describe('doors', () => {
     plan.segments = [];
     expect(plan.doorCell(door)).toBeNull();
   });
+
+  describe('removeDoorAt', () => {
+    it('removes a door on a room wall, unlike toggleDoor never adding one', () => {
+      const plan = makePlan();
+      plan.addRoom(2, 1, 10, 4);
+      plan.toggleDoor(5, 1);
+      expect(plan.removeDoorAt(5, 1)).toBe(true);
+      expect(plan.doors).toEqual([]);
+    });
+
+    it('removes a door on a standalone wall segment', () => {
+      const plan = makePlan();
+      plan.addSegment(2, 5, 8, 5);
+      plan.toggleDoor(5, 5);
+      expect(plan.removeDoorAt(5, 5)).toBe(true);
+      expect(plan.doors).toEqual([]);
+    });
+
+    it('returns false and adds nothing on a bare wall cell', () => {
+      const plan = makePlan();
+      plan.addRoom(2, 1, 10, 4);
+      expect(plan.removeDoorAt(5, 1)).toBe(false);
+      expect(plan.doors).toEqual([]);
+    });
+
+    it('returns false on open floor', () => {
+      const plan = makePlan();
+      plan.addRoom(2, 1, 10, 4);
+      expect(plan.removeDoorAt(5, 2)).toBe(false);
+      expect(plan.doors).toEqual([]);
+    });
+  });
 });
 
 describe('copy/paste', () => {
@@ -325,6 +369,21 @@ describe('copy/paste', () => {
     expect(pastedWall.y1).toBe(pastedWall.y2);
   });
 
+  it('preserves room and wall style across copy/paste', () => {
+    const [plan] = buildPlan();
+    const doubleRoom = plan.addRoom(2, 10, 6, 4, '', 'double');
+    const doubleWall = plan.addSegment(2, 16, 8, 16, 'double');
+    const payload = plan.copyObjects([
+      ['room', doubleRoom.id],
+      ['segment', doubleWall.id],
+    ]);
+    const created = plan.pasteObjects(payload, 20, 0);
+    const pastedRoom = plan.getObject(...created.find(([kind]) => kind === 'room'));
+    const pastedWall = plan.getObject(...created.find(([kind]) => kind === 'segment'));
+    expect(pastedRoom.style).toBe('double');
+    expect(pastedWall.style).toBe('double');
+  });
+
   it('copies and pastes a wall-segment door alongside the wall', () => {
     const [plan] = buildPlan();
     const wall = plan.addSegment(2, 10, 9, 10);
@@ -360,6 +419,14 @@ describe('segments and notes', () => {
     const seg = plan.addSegment(5, 5, 5, 9);
     plan.moveSegment(seg.id, 2, -1);
     expect([seg.x1, seg.y1, seg.x2, seg.y2]).toEqual([7, 4, 7, 8]);
+  });
+
+  it('defaults to a single-line style, and accepts an explicit double one', () => {
+    const plan = makePlan();
+    const single = plan.addSegment(1, 1, 5, 1);
+    expect(single.style).toBe('single');
+    const double = plan.addSegment(1, 2, 5, 2, 'double');
+    expect(double.style).toBe('double');
   });
 
   it('clamps a segment at the origin', () => {
