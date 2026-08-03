@@ -68,7 +68,14 @@ body {
   background: var(--surface);
   border-right: 1px solid var(--border);
   flex-shrink: 0;
-  overflow-y: auto;
+  /* No overflow-y here: setting either overflow axis to anything but
+     `visible` forces the *other* axis to clip too (CSS Overflow's
+     paired-axis rule) — an overflow-y: auto here was silently clipping
+     the file-menu dropdown, which needs to visually escape this
+     element's own right edge (.file-menu-items is position: absolute,
+     anchored to this element's box, deliberately opening further right
+     than this narrow bar itself). This bar's own button count is small
+     enough that it doesn't need to scroll in practice. */
 }
 
 .mode-row {
