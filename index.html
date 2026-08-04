@@ -29,21 +29,29 @@
           </details>
           <div class="sep"></div>
           <div class="mode-row" id="mode-buttons">
-            <button class="mode-btn active" data-mode="SELECT" title="Select">↖</button>
-            <button class="mode-btn" data-mode="ROOM" title="Room">▭</button>
-            <button class="mode-btn" data-mode="WALL" title="Wall">─</button>
-            <button class="mode-btn" data-mode="DOOR" title="Door">#</button>
-            <button class="mode-btn" data-mode="TEXT" title="Text">T</button>
-            <button class="mode-btn" data-mode="LOCATION" title="Location">@</button>
-            <button class="mode-btn" data-mode="MEASURE" title="Measure">↔</button>
-            <button class="mode-btn" data-mode="TRANSITION" title="Transition">⇄</button>
-            <button class="mode-btn" data-mode="PAINT" title="Brush">✎</button>
+            <button class="mode-btn active" data-mode="SELECT" data-shortcut="S" title="Select">
+              ↖
+            </button>
+            <button class="mode-btn" data-mode="ROOM" data-shortcut="B" title="Room">▭</button>
+            <button class="mode-btn" data-mode="WALL" data-shortcut="W" title="Wall">─</button>
+            <button class="mode-btn" data-mode="DOOR" data-shortcut="D" title="Door">#</button>
+            <button class="mode-btn" data-mode="TEXT" data-shortcut="T" title="Text">T</button>
+            <button class="mode-btn" data-mode="LOCATION" data-shortcut="L" title="Location">
+              @
+            </button>
+            <button class="mode-btn" data-mode="MEASURE" data-shortcut="M" title="Measure">
+              ↔
+            </button>
+            <button class="mode-btn" data-mode="TRANSITION" data-shortcut="P" title="Transition">
+              ⇄
+            </button>
+            <button class="mode-btn" data-mode="PAINT" data-shortcut="U" title="Brush">✎</button>
           </div>
           <div class="sep"></div>
-          <button class="hbtn" id="undo-btn" title="Undo">↺</button>
-          <button class="hbtn" id="redo-btn" title="Redo">↻</button>
-          <button class="hbtn" id="delete-btn" title="Delete">✕</button>
-          <button class="hbtn" id="fit-btn" title="Fit to window">⛶</button>
+          <button class="hbtn" id="undo-btn" data-shortcut="Ctrl+Z" title="Undo">↺</button>
+          <button class="hbtn" id="redo-btn" data-shortcut="Ctrl+Y" title="Redo">↻</button>
+          <button class="hbtn" id="delete-btn" data-shortcut="Del" title="Delete">✕</button>
+          <button class="hbtn" id="fit-btn" data-shortcut="F" title="Fit to window">⛶</button>
           <button class="hbtn" id="grid-settings-btn" title="Grid Settings">⚙</button>
           <button class="hbtn" id="overmap-toggle-btn" title="Overmap">⊞</button>
         </nav>

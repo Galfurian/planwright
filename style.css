@@ -87,20 +87,38 @@ body {
 .mode-btn,
 .hbtn {
   width: 32px;
-  height: 32px;
+  min-height: 32px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   background: var(--surface);
   border: 1px solid var(--border2);
   color: var(--text2);
   font-family: var(--mono);
   font-size: 16px;
   line-height: 1;
-  padding: 0;
+  padding: 3px 0;
   cursor: pointer;
   border-radius: 2px;
   transition: all 0.12s;
+}
+
+.mode-btn::after,
+.hbtn::after {
+  content: attr(data-shortcut);
+  font-size: 8px;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: var(--text3);
+  line-height: 1;
+  /* Reserves the same line height whether or not data-shortcut is set,
+     so buttons without a shortcut (File, Grid Settings, Overmap) stay
+     exactly as tall as the ones that have one — content: attr() on a
+     missing attribute resolves to an empty string, which still
+     occupies this line box because of the font-size/line-height above,
+     not because of any text in it. */
 }
 
 .mode-btn:hover,
