@@ -353,6 +353,58 @@ describe('paint field validation', () => {
   });
 });
 
+describe('location field validation', () => {
+  it('round-trips a valid location', () => {
+    const payload = basePayload({
+      locations: [
+        {
+          id: 1,
+          x: 4,
+          y: 3,
+          label: 'HAVEN',
+          description: 'A sheltered port.',
+          symbol: 'O',
+          label_position: 'below',
+        },
+      ],
+    });
+    const project = deserializeProject(JSON.stringify(payload));
+    expect(project.activeMap.locations[0].toDict()).toEqual(payload.maps[0].locations[0]);
+  });
+
+  it('supplies backwards-compatible defaults for optional location fields', () => {
+    const payload = basePayload({ locations: [{ id: 1, x: 4, y: 3 }] });
+    const location = deserializeProject(JSON.stringify(payload)).activeMap.locations[0];
+    expect(location.toDict()).toMatchObject({
+      label: '',
+      description: '',
+      symbol: '@',
+      label_position: 'above',
+    });
+  });
+
+  it('accepts multiline labels', () => {
+    const payload = basePayload({
+      locations: [{ id: 1, x: 4, y: 3, label: 'OLD\nKEEP' }],
+    });
+    expect(deserializeProject(JSON.stringify(payload)).activeMap.locations[0].label).toBe(
+      'OLD\nKEEP',
+    );
+  });
+
+  it('rejects invalid symbols and positions', () => {
+    for (const location of [
+      { id: 1, x: 4, y: 3, symbol: '' },
+      { id: 1, x: 4, y: 3, symbol: '@@' },
+      { id: 1, x: 4, y: 3, label_position: 'left' },
+    ]) {
+      expect(() =>
+        deserializeProject(JSON.stringify(basePayload({ locations: [location] }))),
+      ).toThrow(ProjectFormatError);
+    }
+  });
+});
+
 describe('string and enum validation (every field the spec types as a string)', () => {
   it('rejects a non-string note "text"', () => {
     // { "id": 3, "x": 1, "y": 2, "text": 47 } — passes numeric/required

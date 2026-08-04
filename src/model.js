@@ -318,8 +318,89 @@ export class TextNote extends RectBounds {
   }
 }
 
+/** A named point on a regional/world map. `x`/`y` are the marker's
+ * position; the label is rendered one row above or below and centered on
+ * that marker. Unlike a TextNote, the marker and label remain one object
+ * when selected, moved, edited, saved, or deleted. */
+export class Location {
+  constructor({ id, x, y, label = '', description = '', symbol = '@', label_position = 'above' }) {
+    this.id = id;
+    this.x = x;
+    this.y = y;
+    this.label = label;
+    this.description = description;
+    this.symbol = symbol;
+    this.labelPosition = label_position;
+  }
+
+  get labelWidth() {
+    return Math.max(0, ...this.label.split('\n').map((line) => codePoints(line).length));
+  }
+
+  get labelX() {
+    const firstLine = this.label.split('\n')[0] ?? '';
+    return this.x - Math.floor(codePoints(firstLine).length / 2);
+  }
+
+  get labelY() {
+    if (this.labelPosition === 'below') return this.y + 1;
+    return this.y - this.label.split('\n').length;
+  }
+
+  labelPlacements() {
+    if (!this.label) return [];
+    return this.label.split('\n').map((line, index) => {
+      const lineWidth = codePoints(line).length;
+      return [this.x - Math.floor(lineWidth / 2), this.labelY + index, line];
+    });
+  }
+
+  get right() {
+    return this.labelPlacements().reduce(
+      (right, [x, , line]) => Math.max(right, x + codePoints(line).length - 1),
+      this.x,
+    );
+  }
+
+  get bottom() {
+    return this.labelPlacements().reduce((bottom, [, y]) => Math.max(bottom, y), this.y);
+  }
+
+  contains(px, py) {
+    if (px === this.x && py === this.y) return true;
+    return this.labelPlacements().some(
+      ([x, y, line]) => py === y && x <= px && px < x + codePoints(line).length,
+    );
+  }
+
+  cells() {
+    const cells = [[this.x, this.y]];
+    for (const [x, y, line] of this.labelPlacements()) {
+      for (let dx = 0; dx < codePoints(line).length; dx++) cells.push([x + dx, y]);
+    }
+    return cells;
+  }
+
+  moveBy(dx, dy) {
+    this.x += dx;
+    this.y += dy;
+  }
+
+  toDict() {
+    return {
+      id: this.id,
+      x: this.x,
+      y: this.y,
+      label: this.label,
+      description: this.description,
+      symbol: this.symbol,
+      label_position: this.labelPosition,
+    };
+  }
+}
+
 // Hit-test priority: small things on top, big things underneath.
-const HIT_ORDER = ['note', 'transition', 'room', 'segment', 'zone'];
+const HIT_ORDER = ['location', 'note', 'transition', 'room', 'segment', 'zone'];
 
 export class FloorPlan {
   constructor({ cols = 80, rows = 24, name = 'floor0', overmapCol = 0, overmapRow = 0 } = {}) {
@@ -332,6 +413,7 @@ export class FloorPlan {
     this.doors = [];
     this.segments = [];
     this.notes = [];
+    this.locations = [];
     this.transitions = [];
     this.zones = [];
     // A free-form paint layer: "x,y" -> a single character, stamped by
@@ -389,6 +471,8 @@ export class FloorPlan {
         return this.segments;
       case 'note':
         return this.notes;
+      case 'location':
+        return this.locations;
       case 'transition':
         return this.transitions;
       case 'zone':
@@ -741,6 +825,59 @@ export class FloorPlan {
     return this.hitObject('note', px, py);
   }
 
+  // ------------------------------------------------------------ locations
+
+  getLocation(locationId) {
+    return this.getObject('location', locationId);
+  }
+
+  addLocation(x, y, label = '', symbol = '@', labelPosition = 'above', description = '') {
+    const location = new Location({
+      id: this._newId(),
+      x,
+      y,
+      label,
+      description,
+      symbol,
+      label_position: labelPosition,
+    });
+    this.locations.push(location);
+    this._growToFit(location.right, location.bottom);
+    this._touch();
+    return location;
+  }
+
+  moveLocation(locationId, dx, dy) {
+    this.moveObject('location', locationId, dx, dy);
+  }
+
+  setLocation(locationId, values = {}) {
+    const location = this.getLocation(locationId);
+    if (location === null) return;
+    // Field updates normally contain every value, but tool-panel
+    // controls and third-party callers can legitimately send a partial
+    // object. Preserve every omitted value instead of allowing `undefined`
+    // to break Location's code-point geometry/rendering invariants.
+    if (typeof values.label === 'string') location.label = values.label;
+    if (typeof values.description === 'string') location.description = values.description;
+    if (typeof values.symbol === 'string' && codePoints(values.symbol).length === 1) {
+      location.symbol = values.symbol;
+    }
+    if (values.labelPosition === 'above' || values.labelPosition === 'below') {
+      location.labelPosition = values.labelPosition;
+    }
+    this._growToFit(location.right, location.bottom);
+    this._touch();
+  }
+
+  deleteLocation(locationId) {
+    this.deleteObject('location', locationId);
+  }
+
+  locationAt(px, py) {
+    return this.hitObject('location', px, py);
+  }
+
   // ---------------------------------------------------------- transitions
 
   getTransition(transitionId) {
@@ -905,6 +1042,7 @@ export class FloorPlan {
       doors: this.doors.map((door) => door.toDict()),
       segments: this.segments.map((segment) => segment.toDict()),
       notes: this.notes.map((note) => note.toDict()),
+      locations: this.locations.map((location) => location.toDict()),
       transitions: this.transitions.map((spot) => spot.toDict()),
       zones: this.zones.map((zone) => zone.toDict()),
       paint: Array.from(this.paint, ([key, char]) => {
@@ -926,6 +1064,7 @@ export class FloorPlan {
     plan.doors = (data.doors ?? []).map((door) => new Door(door));
     plan.segments = (data.segments ?? []).map((segment) => new WallSegment(segment));
     plan.notes = (data.notes ?? []).map((note) => new TextNote(note));
+    plan.locations = (data.locations ?? []).map((location) => new Location(location));
     plan.transitions = (data.transitions ?? []).map((spot) => new Transition(spot));
     plan.zones = (data.zones ?? []).map((zone) => new Zone(zone));
     plan.paint = new Map((data.paint ?? []).map((entry) => [`${entry.x},${entry.y}`, entry.char]));
@@ -933,6 +1072,7 @@ export class FloorPlan {
       ...plan.rooms,
       ...plan.segments,
       ...plan.notes,
+      ...plan.locations,
       ...plan.transitions,
       ...plan.zones,
     ].map((obj) => obj.id);

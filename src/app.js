@@ -15,8 +15,10 @@ import {
   MODE_WALL,
   MODE_DOOR,
   MODE_TEXT,
+  MODE_LOCATION,
   MODE_TRANSITION,
   MODE_PAINT,
+  LOCATION_SYMBOLS,
 } from './editor.js';
 import { transitionTargetStatus } from './model.js';
 import { PAINT_PALETTES } from './paint-palette.js';
@@ -489,6 +491,7 @@ const MODE_KEYS = {
   w: MODE_WALL,
   d: MODE_DOOR,
   t: MODE_TEXT,
+  l: MODE_LOCATION,
   p: MODE_TRANSITION,
   u: MODE_PAINT,
 };
@@ -677,10 +680,87 @@ function syncDrawStyleSelection() {
   }
 }
 
+/** Placement defaults for the Location tool. These settings are editor
+ * state rather than project state: they configure the next marker, while
+ * an already-placed location exposes the same values as normal editable
+ * fields when selected in Select mode. */
+function buildLocationPanel() {
+  infoPanel.textContent = '';
+  for (const key of Object.keys(fieldElements)) delete fieldElements[key];
+
+  const symbolLabel = document.createElement('label');
+  symbolLabel.textContent = 'Marker symbol';
+  infoPanel.appendChild(symbolLabel);
+
+  const symbols = document.createElement('div');
+  symbols.className = 'paint-symbols';
+  for (const { char, title } of LOCATION_SYMBOLS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'paint-symbol-btn';
+    button.title = title;
+    button.textContent = char;
+    button.dataset.locationSymbol = char;
+    button.addEventListener('click', () => {
+      editor.setLocationSymbol(char);
+      syncLocationPanelSelection();
+    });
+    symbols.appendChild(button);
+  }
+  infoPanel.appendChild(symbols);
+
+  const nameLabel = document.createElement('label');
+  nameLabel.textContent = 'New location label';
+  const nameInput = document.createElement('textarea');
+  nameInput.value = editor.locationLabel;
+  nameInput.placeholder = 'Location name';
+  nameInput.addEventListener('input', (event) => {
+    event.stopPropagation();
+    editor.setLocationLabel(nameInput.value);
+  });
+  nameInput.addEventListener('change', (event) => event.stopPropagation());
+  infoPanel.appendChild(nameLabel);
+  infoPanel.appendChild(nameInput);
+
+  const positionLabel = document.createElement('label');
+  positionLabel.textContent = 'Label position';
+  const positionSelect = document.createElement('select');
+  for (const [value, text] of [
+    ['above', 'Above marker'],
+    ['below', 'Below marker'],
+  ]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = text;
+    positionSelect.appendChild(option);
+  }
+  positionSelect.value = editor.locationLabelPosition;
+  positionSelect.addEventListener('input', (event) => event.stopPropagation());
+  positionSelect.addEventListener('change', (event) => {
+    event.stopPropagation();
+    editor.setLocationLabelPosition(positionSelect.value);
+  });
+  infoPanel.appendChild(positionLabel);
+  infoPanel.appendChild(positionSelect);
+
+  const help = document.createElement('p');
+  help.className = 'text-dim';
+  help.textContent = 'Click the map to place a centered, labeled marker.';
+  infoPanel.appendChild(help);
+  syncLocationPanelSelection();
+}
+
+function syncLocationPanelSelection() {
+  for (const button of infoPanel.querySelectorAll('[data-location-symbol]')) {
+    button.classList.toggle('active', button.dataset.locationSymbol === editor.locationSymbol);
+  }
+}
+
 function buildFieldElements() {
   infoPanel.textContent = '';
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
   if (editor.mode === MODE_PAINT) return buildPaintPalette();
+  if (editor.mode === MODE_LOCATION) return buildLocationPanel();
   if (editor.mode === MODE_ROOM || editor.mode === MODE_WALL) return buildDrawStylePanel();
   if (editor.selection === null) {
     const empty = document.createElement('p');
@@ -703,16 +783,25 @@ function buildFieldElements() {
     let control;
     if (field.control === 'select') {
       control = document.createElement('select');
-      const blankOption = document.createElement('option');
-      blankOption.value = '';
-      blankOption.textContent = '— none —';
-      control.appendChild(blankOption);
-      for (const name of editor.project.mapNames()) {
-        if (name === editor.plan.name) continue;
-        const option = document.createElement('option');
-        option.value = name;
-        option.textContent = name;
-        control.appendChild(option);
+      if (field.options !== undefined) {
+        for (const { value, label: optionLabel } of field.options) {
+          const option = document.createElement('option');
+          option.value = value;
+          option.textContent = optionLabel;
+          control.appendChild(option);
+        }
+      } else {
+        const blankOption = document.createElement('option');
+        blankOption.value = '';
+        blankOption.textContent = '— none —';
+        control.appendChild(blankOption);
+        for (const name of editor.project.mapNames()) {
+          if (name === editor.plan.name) continue;
+          const option = document.createElement('option');
+          option.value = name;
+          option.textContent = name;
+          control.appendChild(option);
+        }
       }
     } else if (field.control === 'textarea') {
       control = document.createElement('textarea');
@@ -775,16 +864,24 @@ function syncInfoPanel() {
   const key =
     editor.mode === MODE_PAINT
       ? 'paint'
-      : editor.mode === MODE_ROOM || editor.mode === MODE_WALL
-        ? `draw-style:${editor.mode}`
-        : editor.selection
-          ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
-          : null;
+      : editor.mode === MODE_LOCATION
+        ? 'location-tool'
+        : editor.mode === MODE_ROOM || editor.mode === MODE_WALL
+          ? `draw-style:${editor.mode}`
+          : editor.selection
+            ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
+            : null;
   if (key !== currentSelectionKey) {
     currentSelectionKey = key;
     buildFieldElements();
   }
-  if (editor.mode === MODE_PAINT || editor.mode === MODE_ROOM || editor.mode === MODE_WALL) return;
+  if (
+    editor.mode === MODE_PAINT ||
+    editor.mode === MODE_LOCATION ||
+    editor.mode === MODE_ROOM ||
+    editor.mode === MODE_WALL
+  )
+    return;
   if (!editor.isFieldSessionOpen) {
     const values = editor.fieldValues();
     if (values !== null) {
@@ -807,6 +904,17 @@ infoPanel.addEventListener('focusout', () => {
 });
 
 function handleFieldEdit() {
+  // Tool-specific panels contain controls for placement defaults, not the
+  // selected object's FIELD_SPEC. Their own listeners handle those values;
+  // never interpret a bubbled tool-panel event as an empty model update.
+  if (
+    editor.mode === MODE_PAINT ||
+    editor.mode === MODE_LOCATION ||
+    editor.mode === MODE_ROOM ||
+    editor.mode === MODE_WALL
+  ) {
+    return;
+  }
   const values = {};
   for (const [field, element] of Object.entries(fieldElements)) values[field] = element.value;
   const result = editor.applyField(values);

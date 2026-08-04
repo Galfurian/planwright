@@ -115,6 +115,31 @@ describe('optional scale line', () => {
   });
 });
 
+describe('location sections', () => {
+  it('exports locations in reading order with named headings and descriptions', () => {
+    const plan = new FloorPlan({ cols: 30, rows: 12 });
+    plan.addLocation(10, 7, "Ren's\nHome", '@', 'above', 'A warm cottage.\nVisitors welcome.');
+    plan.addLocation(4, 2, 'Northwatch', '^', 'below', 'An old signal tower.');
+    const text = renderMarkdown(plan, 'Regional Map');
+
+    expect(text).toContain(
+      "## Locations\n\n### Northwatch\n\nAn old signal tower.\n\n### Ren's Home\n\n" +
+        'A warm cottage.\nVisitors welcome.\n',
+    );
+    expect(text.indexOf('### Northwatch')).toBeLessThan(text.indexOf("### Ren's Home"));
+  });
+
+  it('uses a stable heading for an unlabeled location and omits the section when none exist', () => {
+    const empty = new FloorPlan({ cols: 6, rows: 4 });
+    expect(renderMarkdown(empty, 'Empty')).not.toContain('## Locations');
+
+    empty.addLocation(2, 2, '', '@', 'above', 'Name unknown.');
+    expect(renderMarkdown(empty, 'Mapped')).toContain(
+      '## Locations\n\n### (unnamed location)\n\nName unknown.\n',
+    );
+  });
+});
+
 describe('markdownExport with an explicit plan', () => {
   it('exports a non-active map without switching to it', () => {
     const project = Project.new(6, 4, 'floor0');

@@ -181,6 +181,10 @@ body {
   color: #92cdff;
 }
 
+.cell.k-location {
+  color: #ffd166;
+}
+
 .cell.k-paint {
   color: var(--text2);
 }

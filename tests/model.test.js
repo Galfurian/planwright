@@ -865,6 +865,63 @@ describe('text setters', () => {
   });
 });
 
+describe('locations', () => {
+  it('keeps the marker, centered label geometry, and placement together', () => {
+    const plan = makePlan(20, 10);
+    const location = plan.addLocation(8, 4, 'HAVEN', '@', 'above');
+    expect([location.labelX, location.labelY, location.right, location.bottom]).toEqual([
+      6, 3, 10, 4,
+    ]);
+    expect(location.contains(8, 4)).toBe(true);
+    expect(location.contains(6, 3)).toBe(true);
+    expect(location.contains(5, 3)).toBe(false);
+
+    plan.moveLocation(location.id, 3, 2);
+    expect([location.x, location.y, location.labelX, location.labelY]).toEqual([11, 6, 9, 5]);
+  });
+
+  it('supports a label below the marker and grows the canvas for it', () => {
+    const plan = makePlan(5, 5);
+    const location = plan.addLocation(4, 4, 'PORT', 'O', 'below');
+    expect(location.labelY).toBe(5);
+    expect(plan.cols).toBe(6);
+    expect(plan.rows).toBe(6);
+  });
+
+  it('centers every line in a multiline label as one block', () => {
+    const plan = makePlan(20, 10);
+    const location = plan.addLocation(8, 5, 'OLD\nKEEP', '@', 'above');
+    expect(location.labelPlacements()).toEqual([
+      [7, 3, 'OLD'],
+      [6, 4, 'KEEP'],
+    ]);
+    expect(location.contains(7, 3)).toBe(true);
+    expect(location.contains(6, 4)).toBe(true);
+    expect(location.cells()).toContainEqual([8, 5]);
+  });
+
+  it('round-trips location data and continues the shared id sequence', () => {
+    const plan = makePlan();
+    const location = plan.addLocation(5, 4, 'KEEP', '#', 'below', 'Seat of the old kings.');
+    const clone = FloorPlan.fromDict(plan.toDict());
+    expect(clone.getLocation(location.id).toDict()).toEqual(location.toDict());
+    expect(clone.addLocation(1, 1).id).toBeGreaterThan(location.id);
+  });
+
+  it('preserves omitted fields in a partial location update', () => {
+    const plan = makePlan();
+    const location = plan.addLocation(5, 4, 'KEEP', '#', 'below');
+    plan.setLocation(location.id, {});
+    expect(location.toDict()).toMatchObject({
+      label: 'KEEP',
+      description: '',
+      symbol: '#',
+      label_position: 'below',
+    });
+    expect(() => location.cells()).not.toThrow();
+  });
+});
+
 describe('serialization', () => {
   function buildPlan() {
     const plan = makePlan();

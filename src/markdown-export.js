@@ -26,6 +26,18 @@ function roomBullets(room) {
   return lines;
 }
 
+function appendLocationSections(lines, locations) {
+  if (!locations.length) return;
+  lines.push('', '## Locations');
+  for (const location of locations) {
+    const name =
+      location.label.split('\n').filter(Boolean).join(' ').trim() || '(unnamed location)';
+    lines.push('', `### ${name}`);
+    const description = location.description.trim();
+    if (description) lines.push('', ...description.split('\n'));
+  }
+}
+
 export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
   const lines = [`# ${title}`];
   if (metersPerCell !== null) {
@@ -54,6 +66,8 @@ export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
     }
     for (const room of members) lines.push(...roomBullets(room));
   }
+  const locations = [...plan.locations].sort((a, b) => a.y - b.y || a.x - b.x);
+  appendLocationSections(lines, locations);
   return `${lines.join('\n')}\n`;
 }
 

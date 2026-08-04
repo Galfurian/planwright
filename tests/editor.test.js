@@ -7,9 +7,11 @@ import {
   MODE_WALL,
   MODE_DOOR,
   MODE_TEXT,
+  MODE_LOCATION,
   MODE_TRANSITION,
   MODE_PAINT,
   DEFAULT_PAINT_CHAR,
+  DEFAULT_LOCATION_SYMBOL,
   spanCorners,
   orthogonalEndpoint,
   fieldSpecFor,
@@ -55,6 +57,28 @@ describe('pure helpers', () => {
     const note = project.activeMap.addNote(1, 1, 'hi');
     const spec = fieldSpecFor('note');
     expect(spec.load(project.activeMap, note.id)).toEqual({ text: 'hi' });
+  });
+
+  it('fieldSpecFor: location exposes its label, symbol, and label position', () => {
+    const project = Project.new(10, 10, 'floor0');
+    const location = project.activeMap.addLocation(5, 5, 'HAVEN', 'O', 'below');
+    const spec = fieldSpecFor('location');
+    expect(spec.load(project.activeMap, location.id)).toEqual({
+      label: 'HAVEN',
+      description: '',
+      symbol: 'O',
+      labelPosition: 'below',
+    });
+    expect(spec.fields.find((field) => field.name === 'label').control).toBe('textarea');
+  });
+
+  it('uses multiline controls for every centered label field', () => {
+    expect(fieldSpecFor('room').fields.find((field) => field.name === 'name').control).toBe(
+      'textarea',
+    );
+    expect(fieldSpecFor('transition').fields.find((field) => field.name === 'label').control).toBe(
+      'textarea',
+    );
   });
 
   it('fieldSpecFor: segments have no field spec', () => {
@@ -365,6 +389,65 @@ describe('TEXT mode', () => {
   });
 });
 
+describe('LOCATION mode', () => {
+  it('places a location using the selected symbol, label, and position', () => {
+    const editor = new Editor(Project.new(20, 10, 'floor0'));
+    expect(editor.locationSymbol).toBe(DEFAULT_LOCATION_SYMBOL);
+    editor.setLocationSymbol('O');
+    editor.setLocationLabel('Greyhaven');
+    editor.setLocationLabelPosition('below');
+    editor.setMode(MODE_LOCATION);
+    editor.pointerDown(8, 4);
+
+    const location = editor.plan.locations[0];
+    expect(location.toDict()).toMatchObject({
+      x: 8,
+      y: 4,
+      label: 'Greyhaven',
+      symbol: 'O',
+      label_position: 'below',
+    });
+    expect(editor.selection).toEqual(['location', location.id]);
+    expect(editor.undo()).toBe(true);
+    expect(editor.plan.locations).toEqual([]);
+  });
+
+  it('selects an existing location from either its marker or label instead of duplicating it', () => {
+    const project = Project.new(20, 10, 'floor0');
+    const location = project.activeMap.addLocation(8, 4, 'HAVEN', '@', 'above');
+    const editor = new Editor(project);
+    editor.setMode(MODE_LOCATION);
+    editor.pointerDown(location.labelX, location.labelY);
+    expect(editor.plan.locations).toHaveLength(1);
+    expect(editor.selection).toEqual(['location', location.id]);
+  });
+
+  it('edits a selected location atomically through its field spec', () => {
+    const project = Project.new(20, 10, 'floor0');
+    const location = project.activeMap.addLocation(8, 4, 'HAVEN');
+    const editor = new Editor(project);
+    editor.selection = ['location', location.id];
+    editor.focusField();
+    expect(
+      editor.applyField({
+        label: 'OLD\nPORT',
+        description: 'A busy harbor.',
+        symbol: '#',
+        labelPosition: 'below',
+      }),
+    ).toEqual({ ok: true });
+    editor.blurField();
+    expect(editor.plan.getLocation(location.id).toDict()).toMatchObject({
+      label: 'OLD\nPORT',
+      description: 'A busy harbor.',
+      symbol: '#',
+      label_position: 'below',
+    });
+    expect(editor.undo()).toBe(true);
+    expect(editor.plan.getLocation(location.id).label).toBe('HAVEN');
+  });
+});
+
 describe('SELECT mode: move drag is one undo step, not one per pointermove', () => {
   it('moves the room live during the drag, and undo reverts the whole gesture at once', () => {
     const { project, roomId } = projectWithRoom(2, 2, 6, 6);
@@ -502,6 +585,16 @@ describe('deleteAt (middle-click delete, no prior selection needed)', () => {
     expect(editor.plan.doors.length).toBe(1);
     expect(editor.deleteAt(5, 1)).toBe(true);
     expect(editor.plan.doors).toEqual([]);
+  });
+
+  it('deletes a visible location before a door underneath its marker', () => {
+    const { project } = projectWithRoom(2, 1, 10, 4);
+    const editor = new Editor(project);
+    editor.plan.toggleDoor(5, 1);
+    editor.plan.addLocation(5, 1, 'GATE');
+    expect(editor.deleteAt(5, 1)).toBe(true);
+    expect(editor.plan.locations).toEqual([]);
+    expect(editor.plan.doors).toHaveLength(1);
   });
 
   it('deletes the topmost selectable object when there is no paint or door', () => {
@@ -1111,18 +1204,18 @@ describe('Transition selection, movement, resize', () => {
 });
 
 describe('declarative field spec', () => {
-  it('fieldSpecFor("transition") declares target as a select and label as an input', () => {
+  it('fieldSpecFor("transition") declares target as a select and label as a textarea', () => {
     const spec = fieldSpecFor('transition');
     expect(spec.fields).toEqual([
       { name: 'target', control: 'select' },
-      { name: 'label', control: 'input' },
+      { name: 'label', control: 'textarea' },
     ]);
   });
 
   it('fieldSpecFor("room")/("note") still work, with the new declarative shape', () => {
     expect(fieldSpecFor('room').fields).toEqual([
       { name: 'id', control: 'input' },
-      { name: 'name', control: 'input' },
+      { name: 'name', control: 'textarea' },
       { name: 'description', control: 'textarea' },
     ]);
     expect(fieldSpecFor('note').fields).toEqual([{ name: 'text', control: 'textarea' }]);

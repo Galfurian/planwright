@@ -250,6 +250,38 @@ describe('a labeled transition draws into renderGrid/renderAscii', () => {
   });
 });
 
+describe('locations', () => {
+  it('centers an odd-width label above its marker', () => {
+    const plan = new FloorPlan({ cols: 12, rows: 6 });
+    plan.addLocation(6, 3, 'HAVEN', '@', 'above');
+    expect(renderAscii(plan)).toBe('\n\n    HAVEN\n      @\n');
+    expect(renderGrid(plan)[3][6]).toEqual(['@', 'location']);
+  });
+
+  it('centers an even-width label below its marker', () => {
+    const plan = new FloorPlan({ cols: 12, rows: 6 });
+    plan.addLocation(6, 2, 'KEEP', '#', 'below');
+    expect(renderAscii(plan)).toBe('\n\n      #\n    KEEP\n');
+  });
+
+  it('renders a forced multiline label as a centered block above the marker', () => {
+    const plan = new FloorPlan({ cols: 12, rows: 7 });
+    plan.addLocation(6, 4, 'OLD\nKEEP', '@', 'above');
+    expect(renderAscii(plan)).toBe('\n\n     OLD\n    KEEP\n      @\n');
+  });
+
+  it('draws over terrain but remains below explicit paint', () => {
+    const plan = new FloorPlan({ cols: 12, rows: 6 });
+    plan.addSegment(1, 3, 10, 3);
+    plan.addLocation(6, 3, 'PORT', '@', 'above');
+    let grid = renderGrid(plan);
+    expect(grid[3][6]).toEqual(['@', 'location']);
+    plan.setPaint(6, 3, '~');
+    grid = renderGrid(plan);
+    expect(grid[3][6]).toEqual(['~', 'paint']);
+  });
+});
+
 describe('painted cells (the Brush) always win, in renderGrid/renderAscii', () => {
   it('a painted cell on otherwise-blank ground shows its glyph as KIND_PAINT', () => {
     const plan = new FloorPlan({ cols: 5, rows: 5 });

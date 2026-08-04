@@ -17,6 +17,7 @@ const KIND_CLASS = {
   wall: 'k-wall',
   door: 'k-door',
   text: 'k-text',
+  location: 'k-location',
   paint: 'k-paint',
 };
 

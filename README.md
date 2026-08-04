@@ -13,7 +13,7 @@ browser.
 ```
 src/
   model.js                  the data model: Room, Door, WallSegment, TextNote,
-                             Transition, Zone, FloorPlan, Project
+                             Location, Transition, Zone, FloorPlan, Project
   project-codec.js          JSON (de)serialization + validation
   camera.js                 pan/zoom camera mapping cells to viewport pixels
   history.js                undo/redo snapshots
@@ -75,6 +75,7 @@ npm run check   # format check + lint + tests
 | `W`                        | Drag a horizontal or vertical standalone wall segment                   |
 | `D`                        | Click a room wall to toggle a door                                      |
 | `T`                        | Click to place free text                                                |
+| `L`                        | Place a labeled map location with a selectable marker                   |
 | `P`                        | Drag a transition area linking tiles to another map                     |
 | Double-click a transition  | Travel to its target map                                                |
 | `U`                        | Brush: click or drag to stamp the selected palette symbol               |
@@ -100,6 +101,22 @@ Where a single-style and a double-style wall meet, the junction renders
 with the matching Unicode mixed-weight character (e.g. `╞`, `╒`)
 automatically, the same way two single-style walls already merge into a
 plain `├` or `┬`.
+
+## Locations
+
+The **Location** tool (`L`, or the `@` toolbar button) places a first-class
+regional-map marker. Its sidebar lets you enter the next location's label,
+choose an ASCII symbol (`@`, `*`, `+`, `x`, `o`, `O`, `#`, or `^`), and put
+the label above or below the marker. The label is centered automatically.
+
+A location's marker and label select, move, delete, undo, save, and export as
+one object. Switch to Select mode to edit an existing location's label,
+description, symbol, or label position in the info panel. Label fields for
+rooms, transitions, and locations accept forced line breaks with Enter (or
+Shift+Enter); each line is centered within its object. Locations render
+above ordinary map structure; an intentional Brush stamp remains the topmost
+layer. Markdown exports also collect them under `## Locations`, with one
+named subsection and description per marker.
 
 ## Maps and transitions
 
@@ -141,13 +158,14 @@ as a wall.
 ## Markdown export
 
 **Export Markdown** writes a lore-style page — the map inside a fenced
-code block followed by `## Rooms`, one bullet per room with its
-description as sub-bullets. Room descriptions are edited in the info
-panel; they're saved in the project JSON and never drawn on the map. An
-optional meters-per-cell scale (Grid Settings) can be included as a line
-under the map. **Export Markdown (All Maps)** (File menu) writes every
-map's page in one action, into a chosen directory, instead of switching
-to each map and exporting individually.
+code block followed by room/zone sections and, when present, `## Locations`.
+Rooms use bullets with description sub-bullets; each location uses its own
+named subsection and prose description. Descriptions are edited in the info
+panel, saved in the project JSON, and never drawn on the map. An optional
+meters-per-cell scale (Grid Settings) can be included as a line under the
+map. **Export Markdown (All Maps)** (File menu) writes every map's page in
+one action, into a chosen directory, instead of switching to each map and
+exporting individually.
 
 ## The info panel
 

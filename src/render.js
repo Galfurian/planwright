@@ -104,6 +104,7 @@ export const KIND_EMPTY = 'empty';
 export const KIND_WALL = 'wall';
 export const KIND_DOOR = 'door';
 export const KIND_TEXT = 'text';
+export const KIND_LOCATION = 'location';
 export const KIND_PAINT = 'paint';
 
 export function newMaskGrid(cols, rows) {
@@ -406,8 +407,27 @@ export function renderGrid(plan) {
       placeTextOverBlankOnly(grid, x, y, line);
     }
   }
+  // Locations are deliberate map annotations, so their label and marker
+  // sit above walls, room text, notes, and transition labels. Paint stays
+  // the sole topmost layer and can still intentionally replace them.
+  for (const location of plan.locations) {
+    const rows = grid.length;
+    const cols = rows ? grid[0].length : 0;
+    for (const [labelX, labelY, line] of location.labelPlacements()) {
+      if (labelY >= 0 && labelY < rows) {
+        codePoints(line).forEach((char, dx) => {
+          if (char === ' ') return;
+          const x = labelX + dx;
+          if (x >= 0 && x < cols) grid[labelY][x] = [char, KIND_LOCATION];
+        });
+      }
+    }
+    if (location.x >= 0 && location.x < plan.cols && location.y >= 0 && location.y < plan.rows) {
+      grid[location.y][location.x] = [location.symbol, KIND_LOCATION];
+    }
+  }
   // Paint is the topmost layer, by design (confirmed with the user):
-  // a brush stamp always wins over a wall/door/room-label/note/
+  // a brush stamp always wins over a wall/door/room-label/note/location/
   // transition-label already drawn at that cell, unlike every other
   // placement above.
   for (const [key, char] of plan.paint) {

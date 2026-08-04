@@ -21,6 +21,7 @@ export class ProjectFormatError extends Error {}
 
 const VALID_DOOR_EDGES = new Set(['top', 'right', 'bottom', 'left']);
 const VALID_WALL_STYLES = new Set(['single', 'double']);
+const VALID_LABEL_POSITIONS = new Set(['above', 'below']);
 
 const OBJECT_SCHEMAS = {
   room: {
@@ -46,6 +47,12 @@ const OBJECT_SCHEMAS = {
     optional: [],
     numeric: ['id', 'x', 'y'],
     strings: ['text'],
+  },
+  location: {
+    required: ['id', 'x', 'y'],
+    optional: ['label', 'description', 'symbol', 'label_position'],
+    numeric: ['id', 'x', 'y'],
+    strings: ['label', 'description', 'symbol', 'label_position'],
   },
   transition: {
     required: ['id', 'x', 'y'],
@@ -73,6 +80,7 @@ const MAP_ARRAYS = {
   doors: 'door',
   segments: 'segment',
   notes: 'note',
+  locations: 'location',
   transitions: 'transition',
   zones: 'zone',
   paint: 'paint',
@@ -143,6 +151,22 @@ function validateObject(kind, obj, index, mapName) {
       `Map ${JSON.stringify(mapName)}: paint[${index}].char must be exactly one character, ` +
         `got ${JSON.stringify(obj.char)}.`,
     );
+  }
+  if (kind === 'location') {
+    const symbol = obj.symbol ?? '@';
+    if (codePoints(symbol).length !== 1 || /[\r\n]/.test(symbol)) {
+      throw new ProjectFormatError(
+        `Map ${JSON.stringify(mapName)}: location[${index}].symbol must be exactly one character, ` +
+          `got ${JSON.stringify(symbol)}.`,
+      );
+    }
+    const position = obj.label_position ?? 'above';
+    if (!VALID_LABEL_POSITIONS.has(position)) {
+      throw new ProjectFormatError(
+        `Map ${JSON.stringify(mapName)}: location[${index}].label_position must be ` +
+          `"above" or "below", got ${JSON.stringify(position)}.`,
+      );
+    }
   }
   if (
     (kind === 'room' || kind === 'segment') &&

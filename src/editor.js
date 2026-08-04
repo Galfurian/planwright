@@ -23,6 +23,7 @@ export const MODE_ROOM = 'ROOM';
 export const MODE_WALL = 'WALL';
 export const MODE_DOOR = 'DOOR';
 export const MODE_TEXT = 'TEXT';
+export const MODE_LOCATION = 'LOCATION';
 export const MODE_TRANSITION = 'TRANSITION';
 export const MODE_PAINT = 'PAINT';
 export const MODES = [
@@ -31,16 +32,30 @@ export const MODES = [
   MODE_WALL,
   MODE_DOOR,
   MODE_TEXT,
+  MODE_LOCATION,
   MODE_TRANSITION,
   MODE_PAINT,
 ];
 
 export const DEFAULT_PAINT_CHAR = '#';
 export const DEFAULT_DRAW_STYLE = 'single';
+export const DEFAULT_LOCATION_SYMBOL = '@';
+export const DEFAULT_LOCATION_LABEL = 'LOCATION';
+export const DEFAULT_LOCATION_LABEL_POSITION = 'above';
+export const LOCATION_SYMBOLS = [
+  { char: '@', title: 'Location' },
+  { char: '*', title: 'Point of interest' },
+  { char: '+', title: 'Crossroads' },
+  { char: 'x', title: 'Marked place' },
+  { char: 'o', title: 'Small settlement' },
+  { char: 'O', title: 'Large settlement' },
+  { char: '#', title: 'Stronghold' },
+  { char: '^', title: 'Peak' },
+];
 
-// Transitions/zones are excluded on purpose — see "Deviations" #3: v1 has
-// no field spec or resize affordance for them, so they are never selected.
-const SELECTABLE_KINDS = ['note', 'transition', 'room', 'segment'];
+// Zones are metadata-only in the current UI. Everything else here can be
+// selected and moved as a first-class map object.
+const SELECTABLE_KINDS = ['location', 'note', 'transition', 'room', 'segment'];
 
 const NEW_NOTE_TEXT = 'TEXT';
 
@@ -65,7 +80,7 @@ const FIELD_SPECS = {
   room: {
     fields: [
       { name: 'id', control: 'input' },
-      { name: 'name', control: 'input' },
+      { name: 'name', control: 'textarea' },
       { name: 'description', control: 'textarea' },
     ],
     load(plan, objId) {
@@ -89,10 +104,46 @@ const FIELD_SPECS = {
       plan.setNoteText(objId, values.text);
     },
   },
+  location: {
+    fields: [
+      { name: 'label', control: 'textarea' },
+      { name: 'description', control: 'textarea' },
+      {
+        name: 'symbol',
+        control: 'select',
+        options: LOCATION_SYMBOLS.map(({ char, title }) => ({
+          value: char,
+          label: `${char} — ${title}`,
+        })),
+      },
+      {
+        name: 'labelPosition',
+        control: 'select',
+        options: [
+          { value: 'above', label: 'Above marker' },
+          { value: 'below', label: 'Below marker' },
+        ],
+      },
+    ],
+    load(plan, objId) {
+      const location = plan.getLocation(objId);
+      return location === null
+        ? null
+        : {
+            label: location.label,
+            description: location.description,
+            symbol: location.symbol,
+            labelPosition: location.labelPosition,
+          };
+    },
+    apply(plan, objId, values) {
+      plan.setLocation(objId, values);
+    },
+  },
   transition: {
     fields: [
       { name: 'target', control: 'select' },
-      { name: 'label', control: 'input' },
+      { name: 'label', control: 'textarea' },
     ],
     load(plan, objId) {
       const spot = plan.getTransition(objId);
@@ -123,6 +174,9 @@ export class Editor {
     this.pendingFocusField = null;
     this.paintChar = DEFAULT_PAINT_CHAR;
     this.drawStyle = DEFAULT_DRAW_STYLE;
+    this.locationSymbol = DEFAULT_LOCATION_SYMBOL;
+    this.locationLabel = DEFAULT_LOCATION_LABEL;
+    this.locationLabelPosition = DEFAULT_LOCATION_LABEL_POSITION;
   }
 
   /** Replace the entire session in place — used by document-controller.js's
@@ -181,6 +235,18 @@ export class Editor {
    * created with. */
   setDrawStyle(style) {
     this.drawStyle = style;
+  }
+
+  setLocationSymbol(symbol) {
+    if (LOCATION_SYMBOLS.some((entry) => entry.char === symbol)) this.locationSymbol = symbol;
+  }
+
+  setLocationLabel(label) {
+    this.locationLabel = label;
+  }
+
+  setLocationLabelPosition(position) {
+    if (position === 'above' || position === 'below') this.locationLabelPosition = position;
   }
 
   // ---------------------------------------------------------- undo/redo
@@ -287,15 +353,28 @@ export class Editor {
   /** Delete whatever's at (x, y) with no prior selection needed — the
    * middle-click-delete gesture (grid.js). Checked in the same order
    * renderGrid() draws on top: a painted glyph is the topmost layer, so
-   * it's erased first and nothing else there is touched; then a door;
-   * then the topmost selectable object (note/transition/room/segment,
-   * pickAt's existing priority — same as a plain click in Select mode).
+   * it's erased first and nothing else there is touched; then a visible
+   * location annotation; then a door; then the topmost remaining selectable
+   * object (pickAt's existing priority — same as a plain click in Select
+   * mode).
    * A no-op (nothing at that cell) drops the undo entry it just pushed,
    * mirroring _toggleDoor's own success/failure bookkeeping. */
   deleteAt(x, y) {
     this._pushUndo();
     if (this.plan.paintAt(x, y) !== null) {
       this.plan.setPaint(x, y, null);
+      return true;
+    }
+    const location = this.plan.locationAt(x, y);
+    if (location !== null) {
+      this.plan.deleteLocation(location.id);
+      if (
+        this.selection !== null &&
+        this.selection[0] === 'location' &&
+        this.selection[1] === location.id
+      ) {
+        this.selection = null;
+      }
       return true;
     }
     if (this.plan.removeDoorAt(x, y)) return true;
@@ -335,6 +414,7 @@ export class Editor {
     }
     if (this.mode === MODE_DOOR) return this._toggleDoor(x, y);
     if (this.mode === MODE_TEXT) return this._placeOrEditText(x, y);
+    if (this.mode === MODE_LOCATION) return this._placeOrEditLocation(x, y);
     if (this.mode === MODE_TRANSITION) return this._placeOrEditTransition(x, y);
     if (this.mode === MODE_PAINT) {
       this._pushUndo();
@@ -496,6 +576,21 @@ export class Editor {
       note = this.plan.addNote(x, y, NEW_NOTE_TEXT);
     }
     this.selection = ['note', note.id];
+  }
+
+  _placeOrEditLocation(x, y) {
+    let location = this.plan.locationAt(x, y);
+    if (location === null) {
+      this._pushUndo();
+      location = this.plan.addLocation(
+        x,
+        y,
+        this.locationLabel,
+        this.locationSymbol,
+        this.locationLabelPosition,
+      );
+    }
+    this.selection = ['location', location.id];
   }
 
   /** Pointer-down in Transition mode: an existing transition under the
@@ -767,7 +862,7 @@ export class Editor {
     const obj = this.plan.getObject(kind, objId);
     if (obj === null) return new Set();
     const cells = new Set();
-    if (kind === 'segment') {
+    if (kind === 'segment' || kind === 'location') {
       for (const [x, y] of obj.cells()) cells.add(`${x},${y}`);
       return cells;
     }
