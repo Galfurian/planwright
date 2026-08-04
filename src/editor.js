@@ -113,12 +113,6 @@ const FIELD_SPECS = {
       { name: 'label', control: 'textarea' },
       { name: 'description', control: 'textarea' },
       {
-        name: 'symbol',
-        label: 'Marker symbol',
-        control: 'symbol-palette',
-        palettes: LOCATION_PALETTES,
-      },
-      {
         name: 'labelPosition',
         label: 'Label position',
         control: 'select',
@@ -126,6 +120,12 @@ const FIELD_SPECS = {
           { value: 'above', label: 'Above marker' },
           { value: 'below', label: 'Below marker' },
         ],
+      },
+      {
+        name: 'symbol',
+        label: 'Marker symbol',
+        control: 'symbol-palette',
+        palettes: LOCATION_PALETTES,
       },
     ],
     load(plan, objId) {

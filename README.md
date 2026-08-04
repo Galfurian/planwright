@@ -127,6 +127,8 @@ The label is centered automatically. All categories remain visible in one
 continuous list; widen the sidebar from its left divider to fit more symbols
 per row. The status bar shows a selected marker's map coordinates and its five
 nearest locations, including real-world distances when a scale is configured.
+The same nearest-five readout appears in the Location panel immediately above
+the marker-symbol palette and refreshes whenever a marker moves.
 
 A location's marker and label select, move, delete, undo, save, and export as
 one object. Its same object panel remains available in Location mode and

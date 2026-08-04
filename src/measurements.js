@@ -64,10 +64,9 @@ function locationName(location) {
   return singleLine || location.symbol || '(unnamed)';
 }
 
-/** Coordinates and nearest neighbors for a selected regional-map marker. */
-export function locationStatusSummary(plan, location, metersPerCell = null, limit = 5) {
-  const prefix = `Location: x ${location.x}, y ${location.y}`;
-  const nearest = plan.locations
+/** Nearest regional-map markers, ordered by straight-line tile distance. */
+export function nearestLocationRows(plan, location, metersPerCell = null, limit = 5) {
+  return plan.locations
     .filter((other) => other.id !== location.id)
     .map((other) => ({
       location: other,
@@ -77,13 +76,24 @@ export function locationStatusSummary(plan, location, metersPerCell = null, limi
       (left, right) =>
         left.measurement.tiles - right.measurement.tiles || left.location.id - right.location.id,
     )
-    .slice(0, Math.max(0, limit));
+    .slice(0, Math.max(0, limit))
+    .map(({ location: other, measurement }) => ({
+      id: other.id,
+      name: locationName(other),
+      tiles: measurement.tiles,
+      meters: measurement.meters,
+    }));
+}
+
+/** Coordinates and nearest neighbors for a selected regional-map marker. */
+export function locationStatusSummary(plan, location, metersPerCell = null, limit = 5) {
+  const prefix = `Location: x ${location.x}, y ${location.y}`;
+  const nearest = nearestLocationRows(plan, location, metersPerCell, limit);
   if (nearest.length === 0) return prefix;
 
-  const neighbors = nearest.map(({ location: other, measurement }) => {
-    const scaled =
-      measurement.meters === null ? '' : ` / ${formatMeasurementNumber(measurement.meters)} m`;
-    return `${locationName(other)} ${formatMeasurementNumber(measurement.tiles)} tiles${scaled}`;
+  const neighbors = nearest.map(({ name, tiles, meters }) => {
+    const scaled = meters === null ? '' : ` / ${formatMeasurementNumber(meters)} m`;
+    return `${name} ${formatMeasurementNumber(tiles)} tiles${scaled}`;
   });
   return `${prefix} · Nearest: ${neighbors.join(' · ')}`;
 }

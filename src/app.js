@@ -22,7 +22,13 @@ import {
 } from './editor.js';
 import { transitionTargetStatus } from './model.js';
 import { PAINT_PALETTES } from './paint-palette.js';
-import { locationStatusSummary, measurementSummary, roomMetricRows } from './measurements.js';
+import {
+  formatMeasurementNumber,
+  locationStatusSummary,
+  measurementSummary,
+  nearestLocationRows,
+  roomMetricRows,
+} from './measurements.js';
 import { buildGrid, redraw, attachPointerEvents } from './grid.js';
 import { wireGridSettingsDialog } from './grid-settings-dialog.js';
 import { wireConfirmDialog } from './confirm-dialog.js';
@@ -823,6 +829,46 @@ function syncRoomFacts() {
   }
 }
 
+function buildLocationNeighbors() {
+  const section = document.createElement('section');
+  section.className = 'location-neighbors';
+  const title = document.createElement('h3');
+  title.textContent = 'Nearest locations';
+  section.appendChild(title);
+  const list = document.createElement('ol');
+  list.className = 'location-neighbor-list';
+  section.appendChild(list);
+  infoPanel.appendChild(section);
+}
+
+function syncLocationNeighbors() {
+  const list = infoPanel.querySelector('.location-neighbor-list');
+  if (list === null || editor.selection?.[0] !== 'location') return;
+  const location = editor.plan.getLocation(editor.selection[1]);
+  if (location === null) return;
+
+  list.textContent = '';
+  const rows = nearestLocationRows(editor.plan, location, editor.project.metersPerCell, 5);
+  if (rows.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'text-dim';
+    empty.textContent = 'No other locations.';
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const { name, tiles, meters } of rows) {
+    const item = document.createElement('li');
+    const nameEl = document.createElement('span');
+    nameEl.textContent = name;
+    const distance = document.createElement('strong');
+    const scaled = meters === null ? '' : ` / ${formatMeasurementNumber(meters)} m`;
+    distance.textContent = `${formatMeasurementNumber(tiles)} tiles${scaled}`;
+    item.append(nameEl, distance);
+    list.appendChild(item);
+  }
+}
+
 function buildFieldElements() {
   infoPanel.textContent = '';
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
@@ -844,6 +890,9 @@ function buildFieldElements() {
     return;
   }
   for (const field of spec.fields) {
+    if (editor.selection[0] === 'location' && field.name === 'symbol') {
+      buildLocationNeighbors();
+    }
     const label = document.createElement('label');
     label.textContent = field.label ?? field.name;
     let control;
@@ -963,6 +1012,7 @@ function syncInfoPanel() {
     }
   }
   syncRoomFacts();
+  syncLocationNeighbors();
 }
 
 infoPanel.addEventListener('focusin', () => editor.focusField());

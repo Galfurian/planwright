@@ -78,6 +78,12 @@ describe('pure helpers', () => {
     });
     expect(spec.fields.find((field) => field.name === 'label').control).toBe('textarea');
     expect(spec.fields.find((field) => field.name === 'symbol').control).toBe('symbol-palette');
+    expect(spec.fields.map((field) => field.name)).toEqual([
+      'label',
+      'description',
+      'labelPosition',
+      'symbol',
+    ]);
   });
 
   it('uses multiline controls for every centered label field', () => {

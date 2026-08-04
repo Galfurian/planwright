@@ -4,6 +4,7 @@ import {
   locationStatusSummary,
   measurementBetween,
   measurementSummary,
+  nearestLocationRows,
   rasterLineCells,
   roomMetricRows,
 } from '../src/measurements.js';
@@ -32,6 +33,17 @@ describe('location status', () => {
     expect(locationStatusSummary(plan, selected, 2)).toBe(
       'Location: x 2, y 3 · Nearest: Camp 5 tiles / 10 m',
     );
+  });
+
+  it('exposes structured nearest-location rows for the object panel', () => {
+    const plan = new FloorPlan({ cols: 20, rows: 20 });
+    const selected = plan.addLocation(1, 1, 'Center');
+    const farther = plan.addLocation(4, 5, 'Farther');
+    const closer = plan.addLocation(1, 3, 'Closer');
+    expect(nearestLocationRows(plan, selected, 1.5, 1)).toEqual([
+      { id: closer.id, name: 'Closer', tiles: 2, meters: 3 },
+    ]);
+    expect(nearestLocationRows(plan, farther, null, 1)[0].id).toBe(closer.id);
   });
 });
 

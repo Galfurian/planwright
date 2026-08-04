@@ -384,6 +384,47 @@ body.resizing-sidebar {
   text-align: right;
 }
 
+.location-neighbors {
+  border-top: 1px solid var(--border2);
+  margin-top: 16px;
+  padding-top: 10px;
+}
+
+.location-neighbors h3 {
+  color: var(--text2);
+  font-size: 12px;
+  letter-spacing: 0.5px;
+  margin-bottom: 7px;
+  text-transform: uppercase;
+}
+
+.location-neighbor-list {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+}
+
+.location-neighbor-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.location-neighbor-list li span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.location-neighbor-list li strong {
+  color: var(--text);
+  flex-shrink: 0;
+  font-weight: 500;
+  text-align: right;
+}
+
 .text-dim {
   color: var(--text3);
   font-size: 12px;
