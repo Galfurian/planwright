@@ -624,6 +624,53 @@ describe('deleteSelection', () => {
     const editor = new Editor(Project.new());
     expect(editor.deleteSelection()).toBe(false);
   });
+
+  it('deletes an entire multi-selection as one undo step', () => {
+    const project = Project.new(30, 20, 'floor0');
+    const plan = project.activeMap;
+    const roomA = plan.addRoom(1, 1, 4, 4);
+    const roomB = plan.addRoom(10, 1, 4, 4);
+    plan.addNote(20, 1, 'hi');
+    plan.setPaint(25, 1, '~');
+    const editor = new Editor(project);
+    editor.setMode(MODE_MULTISELECT);
+    editor.pointerDown(0, 0);
+    editor.pointerMove(29, 19);
+    editor.pointerUp(29, 19); // everything
+    expect(editor.deleteSelection()).toBe(true);
+    expect(editor.plan.getRoom(roomA.id)).toBeNull();
+    expect(editor.plan.getRoom(roomB.id)).toBeNull();
+    expect(editor.plan.notes.length).toBe(0);
+    expect(editor.plan.paintAt(25, 1)).toBeNull();
+    expect(editor.multiSelection).toEqual({ objects: [], doors: [], paint: [] });
+    expect(editor.undo()).toBe(true);
+    expect(editor.plan.getRoom(roomA.id)).not.toBeNull(); // one undo step restores all of it
+  });
+
+  it('deletes doors by position, without touching the wall they were on', () => {
+    const project = Project.new(30, 20, 'floor0');
+    const plan = project.activeMap;
+    const room = plan.addRoom(1, 1, 5, 5);
+    plan.toggleDoor(3, 1);
+    const editor = new Editor(project);
+    editor.setMode(MODE_MULTISELECT);
+    editor.pointerDown(3, 1);
+    editor.pointerUp(3, 1); // a click on just the door
+    expect(editor.deleteSelection()).toBe(true);
+    expect(editor.plan.doors).toEqual([]);
+    expect(editor.plan.getRoom(room.id)).not.toBeNull();
+  });
+
+  it('an empty multi-selection falls through to the ordinary single-selection path', () => {
+    const project = Project.new(20, 20, 'floor0');
+    const room = project.activeMap.addRoom(1, 1, 4, 4);
+    const editor = new Editor(project);
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    expect(editor.deleteSelection()).toBe(true);
+    expect(editor.plan.getRoom(room.id)).toBeNull();
+  });
 });
 
 describe('deleteAt (middle-click delete, no prior selection needed)', () => {

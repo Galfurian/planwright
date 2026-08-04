@@ -368,6 +368,20 @@ export class Editor {
   }
 
   deleteSelection() {
+    if (!this._multiSelectionIsEmpty()) {
+      this._pushUndo();
+      for (const [kind, id] of this.multiSelection.objects) this.plan.deleteObject(kind, id);
+      for (const key of this.multiSelection.doors) {
+        const [x, y] = key.split(',').map(Number);
+        this.plan.removeDoorAt(x, y);
+      }
+      for (const key of this.multiSelection.paint) {
+        const [x, y] = key.split(',').map(Number);
+        this.plan.setPaint(x, y, null);
+      }
+      this.multiSelection = { objects: [], doors: [], paint: [] };
+      return true;
+    }
     if (this.selection === null) return false;
     const [kind, objId] = this.selection;
     this._pushUndo();
