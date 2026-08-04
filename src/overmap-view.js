@@ -14,6 +14,18 @@ import {
 
 const DRAG_THRESHOLD = 5;
 
+/** A second click on the same card within this many ms counts as a
+ * double-click. render() below tears down and rebuilds every card's DOM
+ * node on every single click (selection needs to happen immediately, not
+ * just on the eventual second click), so the two clicks of an intended
+ * double-click never land on the same DOM node instance — real browsers'
+ * native `dblclick` detection can depend on that node identity and
+ * silently fail to fire at all when it changes out from under them.
+ * Detecting the double-click ourselves, from click *timing* and the
+ * clicked map's *name* rather than DOM identity, sidesteps that
+ * entirely. 400ms matches typical OS double-click intervals. */
+const DOUBLE_CLICK_THRESHOLD_MS = 400;
+
 /**
  * The Overmap: a modal <dialog> (opened/closed exactly like
  * grid-settings-dialog.js) showing every map as a card on a coarse
@@ -40,6 +52,7 @@ export function wireOvermapView({
   let selectedName = null;
   let emptySelection = null; // { col, row } in world coordinates
   let renameEl = null; // the <input> currently replacing a card's name, if any
+  let lastClick = null; // { name, time } — the most recent non-drag click, for our own double-click detection
 
   function trackW() {
     return OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP;
@@ -293,6 +306,20 @@ export function wireOvermapView({
     const state = dragState;
     dragState = null;
     if (!state.dragging) {
+      const now = Date.now();
+      const isDoubleClick =
+        lastClick !== null &&
+        lastClick.name === state.name &&
+        now - lastClick.time <= DOUBLE_CLICK_THRESHOLD_MS;
+      if (isDoubleClick) {
+        lastClick = null;
+        const switched = editor.switchMap(state.name);
+        if (switched) {
+          onSwitchedAway();
+          return;
+        }
+      }
+      lastClick = { name: state.name, time: now };
       emptySelection = null;
       selectedName = state.name;
       render();
@@ -323,13 +350,6 @@ export function wireOvermapView({
   }
   surface.addEventListener('pointercancel', cancelDrag);
   surface.addEventListener('lostpointercapture', cancelDrag);
-
-  surface.addEventListener('dblclick', (event) => {
-    const card = event.target.closest('.overmap-card');
-    if (card === null) return;
-    const switched = editor.switchMap(card.dataset.mapName);
-    if (switched) onSwitchedAway();
-  });
 
   surface.addEventListener('click', (event) => {
     if (event.target.closest('.overmap-card') !== null) return; // handled by pointerup
@@ -369,6 +389,7 @@ export function wireOvermapView({
     show() {
       selectedName = null;
       emptySelection = null;
+      lastClick = null;
       dialog.showModal();
       render();
       const activeCard = surface.querySelector('.overmap-card.active');

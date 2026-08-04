@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Project } from '../src/model.js';
 import { Editor } from '../src/editor.js';
 import { wireOvermapView } from '../src/overmap-view.js';
@@ -152,12 +152,67 @@ describe('wireOvermapView', () => {
     expect(dom.deleteButton.hidden).toBe(true);
   });
 
-  it('double-clicking a card switches to it and calls onSwitchedAway', () => {
-    overmapView.render();
-    const cardB = dom.surface.querySelector('.overmap-card[data-map-name="b"]');
-    cardB.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    expect(editor.project.active).toBe('b');
-    expect(onSwitchedAway).toHaveBeenCalledTimes(1);
+  describe('double-click detection (own timing/name check, not the native dblclick event)', () => {
+    // render() rebuilds every card's DOM node on every single click (see
+    // its own call inside the pointerup handler) — so the two clicks of
+    // a real double-click never land on the same DOM node instance,
+    // which is exactly the situation that used to make a real browser's
+    // native `dblclick` event silently fail to fire. Always re-query the
+    // card fresh before each click here, the same way a real click's
+    // hit-testing would, to exercise that path honestly.
+    function clickFreshCard(name, clientX = 10, clientY = 10) {
+      const card = dom.surface.querySelector(`.overmap-card[data-map-name="${name}"]`);
+      card.dispatchEvent(pointerEvent('pointerdown', { clientX, clientY }));
+      card.dispatchEvent(pointerEvent('pointerup', { clientX, clientY }));
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('two quick clicks on the same card switch to it and call onSwitchedAway', () => {
+      overmapView.render();
+      clickFreshCard('b');
+      vi.advanceTimersByTime(100); // well inside the double-click window
+      clickFreshCard('b');
+      expect(editor.project.active).toBe('b');
+      expect(onSwitchedAway).toHaveBeenCalledTimes(1);
+    });
+
+    it('two clicks spaced further apart than the threshold are two separate single clicks, not a switch', () => {
+      overmapView.render();
+      clickFreshCard('b');
+      vi.advanceTimersByTime(1000); // well past the double-click window
+      clickFreshCard('b');
+      expect(editor.project.active).toBe('a'); // never switched
+      expect(onSwitchedAway).not.toHaveBeenCalled();
+    });
+
+    it('quick clicks on two different cards do not count as a double-click on either', () => {
+      overmapView.render();
+      clickFreshCard('a');
+      vi.advanceTimersByTime(100);
+      clickFreshCard('b');
+      expect(editor.project.active).toBe('a'); // never switched
+      expect(onSwitchedAway).not.toHaveBeenCalled();
+      const rebuiltCardB = dom.surface.querySelector('.overmap-card[data-map-name="b"]');
+      expect(rebuiltCardB.classList.contains('selected')).toBe(true); // just a normal select
+    });
+
+    it('a third quick click right after a completed double-click switch does not immediately re-trigger', () => {
+      overmapView.render();
+      clickFreshCard('b');
+      vi.advanceTimersByTime(100);
+      clickFreshCard('b'); // switches to 'b'
+      onSwitchedAway.mockClear();
+      vi.advanceTimersByTime(100);
+      clickFreshCard('b'); // a single click on the now-active card
+      expect(onSwitchedAway).not.toHaveBeenCalled();
+    });
   });
 
   it('dragging a card past the threshold and dropping on a free cell moves it, calling onChange', () => {
