@@ -14,7 +14,7 @@ function readFixture(name) {
   return readFileSync(join(fixturesDir, name), 'utf-8');
 }
 
-describe('parity with Python-generated output (estate fixture)', () => {
+describe('estate compatibility fixture', () => {
   const project = deserializeProject(readFixture('estate.json'));
   const documentState = new DocumentState('estate');
 
@@ -24,7 +24,7 @@ describe('parity with Python-generated output (estate fixture)', () => {
     expect(result.content).toBe(readFixture('estate.txt'));
   });
 
-  it("markdownExport matches Python's Markdown export exactly, filename included", () => {
+  it('markdownExport matches the current rich Markdown contract, filename included', () => {
     const result = markdownExport(project, documentState);
     expect(result.filename).toBe('estate.md');
     expect(result.content).toBe(readFixture('estate.md'));

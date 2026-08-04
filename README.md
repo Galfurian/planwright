@@ -180,8 +180,11 @@ as a wall.
 
 **Export Markdown** writes a lore-style page — the map inside a fenced
 code block followed by room/zone sections and, when present, `## Locations`.
-Rooms use bullets with description sub-bullets; each location uses its own
-named subsection and prose description. Location exports also include a compact
+Rooms and locations use named `###` subsections with prose descriptions. Room
+sections report their identifier, top-left and center coordinates, bounds,
+total and interior dimensions and areas, attached-door count, and wall style;
+meter and square-meter equivalents are included when scale is configured.
+Location exports also include a compact
 coordinate index, the map's coordinate convention, and five precomputed nearest
 neighbors per marker. This lets an LLM estimate arbitrary straight-line
 distances without exporting every possible location pair. Descriptions are

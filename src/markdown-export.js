@@ -1,30 +1,37 @@
 /**
  * Markdown (.md) export: a lore-style page — the map in a ```text fence,
  * unzoned rooms under ## Rooms, then one ## section per zone opened by the
- * zone's description. Ports render_markdown/save_markdown from
- * src/planwright/ascii_io.py exactly, including the room-omission rule.
+ * zone's description. Rooms and locations carry structured spatial metadata
+ * so the exported document remains useful to people and language models.
  */
 
 import { renderAscii } from './render.js';
 import { splitLabel } from './model.js';
-import { formatMeasurementNumber, nearestLocationRows } from './measurements.js';
+import { formatMeasurementNumber, nearestLocationRows, roomMetricRows } from './measurements.js';
 
-function roomBullets(room) {
-  if (!room.label && !room.description) return [];
+function roomIdentity(room) {
   const [ident, rawName] = splitLabel(room.label);
   const name = rawName.split('\n').filter(Boolean).join(' ');
-  let lines;
-  if (ident && name) {
-    lines = [`- **${ident}**: ${name}`];
-  } else if (ident || name) {
-    lines = [`- **${ident || name}**`];
-  } else {
-    lines = ['- **(unnamed room)**'];
+  return { ident, name: name || ident || '(unnamed room)' };
+}
+
+function appendRoomSection(lines, plan, room, metersPerCell) {
+  const { ident, name } = roomIdentity(room);
+  const centerX = room.x + (room.w - 1) / 2;
+  const centerY = room.y + (room.h - 1) / 2;
+  lines.push('', `### ${name}`, '');
+  if (ident) lines.push(`- **Identifier:** ${ident}`);
+  lines.push(
+    `- **Position:** top-left x=${room.x}, y=${room.y}; ` +
+      `center x=${formatMeasurementNumber(centerX)}, y=${formatMeasurementNumber(centerY)}`,
+    `- **Bounds (inclusive):** x=${room.x}–${room.right}, y=${room.y}–${room.bottom}`,
+  );
+  for (const { label, value } of roomMetricRows(plan, room, metersPerCell)) {
+    lines.push(`- **${label}:** ${value}`);
   }
-  for (const descriptionLine of room.description.split('\n')) {
-    if (descriptionLine.trim()) lines.push(`  - ${descriptionLine}`);
-  }
-  return lines;
+  lines.push(`- **Wall style:** ${room.style === 'double' ? 'Double line' : 'Single line'}`);
+  const description = room.description.trim();
+  if (description) lines.push('', ...description.split('\n'));
 }
 
 function locationName(location) {
@@ -48,16 +55,7 @@ function nearestDistance(tiles, meters) {
 
 function appendLocationSections(lines, plan, locations, metersPerCell) {
   if (!locations.length) return;
-  lines.push(
-    '',
-    '## Locations',
-    '',
-    '*Coordinates identify zero-based cell centers. The origin `(0, 0)` is the top-left; ' +
-      'X increases right/east and Y increases down/south. Distances are straight-line estimates.*',
-    '',
-    '| Location | Marker | X | Y |',
-    '|---|:---:|---:|---:|',
-  );
+  lines.push('', '## Locations', '', '| Location | Marker | X | Y |', '|---|:---:|---:|---:|');
   for (const location of locations) {
     lines.push(
       `| ${tableCell(locationName(location))} | ${markerCode(location.symbol)} | ` +
@@ -87,12 +85,19 @@ export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
   if (metersPerCell !== null) {
     lines.push('', `*Scale: 1 cell ≈ ${metersPerCell} m*`);
   }
+  if (plan.rooms.length || plan.locations.length) {
+    lines.push(
+      '',
+      '_Coordinates identify zero-based cell centers. The origin `(0, 0)` is the top-left; ' +
+        'X increases right/east and Y increases down/south. Distances are straight-line estimates._',
+    );
+  }
   lines.push('', '```text', renderAscii(plan).replace(/\n+$/, ''), '```');
   const rooms = [...plan.rooms].sort((a, b) => a.y - b.y || a.x - b.x);
   const unzoned = rooms.filter((room) => !plan.zoneOfRoom(room));
   if (unzoned.length) {
-    lines.push('', '## Rooms', '');
-    for (const room of unzoned) lines.push(...roomBullets(room));
+    lines.push('', '## Rooms');
+    for (const room of unzoned) appendRoomSection(lines, plan, room, metersPerCell);
   }
   const zoneNames = [];
   const sortedZones = [...plan.zones].sort((a, b) => a.y - b.y || a.x - b.x);
@@ -102,13 +107,12 @@ export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
   for (const zoneName of zoneNames) {
     const members = rooms.filter((room) => plan.zoneOfRoom(room) === zoneName);
     if (!members.length) continue;
-    lines.push('', `## ${zoneName}`, '');
+    lines.push('', `## ${zoneName}`);
     const description = plan.zoneDescription(zoneName);
     if (description) {
-      lines.push(...description.split('\n'));
-      lines.push('');
+      lines.push('', ...description.split('\n'));
     }
-    for (const room of members) lines.push(...roomBullets(room));
+    for (const room of members) appendRoomSection(lines, plan, room, metersPerCell);
   }
   const locations = [...plan.locations].sort((a, b) => a.y - b.y || a.x - b.x);
   appendLocationSections(lines, plan, locations, metersPerCell);

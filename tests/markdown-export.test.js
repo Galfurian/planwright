@@ -20,35 +20,36 @@ describe('markdown export', () => {
     expect((text.match(/```/g) ?? []).length).toBe(2);
   });
 
-  it('the Rooms section lists ids, names, and descriptions', () => {
+  it('the Rooms section gives each room a heading, identity, geometry, and description', () => {
     const text = renderMarkdown(buildPlan(), 'T');
     expect(text).toContain('## Rooms\n');
-    expect(text).toContain('- **A**: LIVING ROOM\n');
-    expect(text).toContain('  - The formal gathering room: hearth, sofa.\n');
-    expect(text).toContain("  - Margaret's chair.\n");
-    expect(text).toContain('- **WEST GALLERY**\n');
+    expect(text).toContain('### LIVING ROOM\n');
+    expect(text).toContain('- **Identifier:** A\n');
+    expect(text).toContain('- **Position:** top-left x=0, y=0; center x=5.5, y=2.5\n');
+    expect(text).toContain('- **Bounds (inclusive):** x=0–11, y=0–5\n');
+    expect(text).toContain('- **Total size:** 12 × 6 tiles\n');
+    expect(text).toContain('- **Interior area:** 40 tiles²\n');
+    expect(text).toContain('The formal gathering room: hearth, sofa.\n');
+    expect(text).toContain("Margaret's chair.\n");
+    expect(text).toContain('### WEST GALLERY\n');
   });
 
-  it('a room with no label and no description contributes no bullet (but the room is still counted as unzoned)', () => {
-    // Verified directly against Python: `_room_bullets` returns [] for this
-    // room, but the "## Rooms" header still appears (with nothing under
-    // it) because the room itself is still in the unzoned list — the
-    // header's presence depends on room *count*, not bullet output. This
-    // is the Python app's actual behavior, ported as-is, not "fixed".
+  it('an unnamed room still contributes its useful structural metadata', () => {
     const plan = new FloorPlan({ cols: 10, rows: 10 });
     plan.addRoom(0, 0, 5, 4); // label="" description=""
     const text = renderMarkdown(plan, 'T');
-    expect(text).not.toContain('unnamed room');
-    expect(text).toBe('# T\n\n```text\n┌───┐\n│   │\n│   │\n└───┘\n```\n\n## Rooms\n\n');
+    expect(text).toContain('### (unnamed room)\n');
+    expect(text).toContain('- **Total area:** 20 tiles²\n');
+    expect(text).toContain('- **Interior area:** 6 tiles²\n');
   });
 
-  it('"(unnamed room)" appears only when the description is set but the label is not', () => {
+  it('keeps an unnamed room description as prose below its facts', () => {
     const plan = new FloorPlan({ cols: 10, rows: 10 });
     const room = plan.addRoom(0, 0, 5, 4);
     plan.setRoomDescription(room.id, 'A room with no name yet.');
     const text = renderMarkdown(plan, 'T');
-    expect(text).toContain('- **(unnamed room)**\n');
-    expect(text).toContain('  - A room with no name yet.\n');
+    expect(text).toContain('### (unnamed room)\n');
+    expect(text).toContain('- **Wall style:** Single line\n\nA room with no name yet.\n');
   });
 
   it('zones become sections grouping their rooms', () => {
@@ -60,8 +61,9 @@ describe('markdown export', () => {
     expect(text).toContain('## Rooms\n'); // the unzoned room
     expect(text).toContain('## WEST WING\n');
     const westIndex = text.indexOf('## WEST WING');
-    expect(text.indexOf('- **B**: FOYER')).toBeLessThan(westIndex); // unzoned first
-    expect(text.indexOf('- **WW1**: FORGE')).toBeGreaterThan(westIndex);
+    expect(text.indexOf('### FOYER')).toBeLessThan(westIndex); // unzoned first
+    expect(text.indexOf('### FORGE')).toBeGreaterThan(westIndex);
+    expect(text).toContain('- **Identifier:** WW1');
   });
 
   it("a zone's description opens its section", () => {
@@ -72,8 +74,23 @@ describe('markdown export', () => {
     const text = renderMarkdown(plan, 'T');
     expect(text).not.toContain('## Rooms'); // nothing unzoned
     const section = text.split('## WEST WING')[1];
-    expect(section.indexOf('The working wing.')).toBeLessThan(section.indexOf('- **WW1**: FORGE'));
+    expect(section.indexOf('The working wing.')).toBeLessThan(section.indexOf('### FORGE'));
     expect(section).toContain('Discreet production.');
+  });
+
+  it('adds scaled dimensions and areas, doors, and wall style', () => {
+    const plan = new FloorPlan({ cols: 20, rows: 12 });
+    const room = plan.addRoom(2, 2, 5, 4, '(LAB)\nAlchemy Lab');
+    plan.setRoomStyle(room.id, 'double');
+    plan.toggleDoor(3, 2);
+    const text = renderMarkdown(plan, 'T', { metersPerCell: 1.5 });
+    expect(text).toContain('- **Position:** top-left x=2, y=2; center x=4, y=3.5');
+    expect(text).toContain('- **Total size:** 5 × 4 tiles (7.5 × 6 m)');
+    expect(text).toContain('- **Interior size:** 3 × 2 tiles (4.5 × 3 m)');
+    expect(text).toContain('- **Total area:** 20 tiles² (45 m²)');
+    expect(text).toContain('- **Interior area:** 6 tiles² (13.5 m²)');
+    expect(text).toContain('- **Doors:** 1');
+    expect(text).toContain('- **Wall style:** Double line');
   });
 
   it('rooms appear in reading order', () => {
