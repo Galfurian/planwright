@@ -11,6 +11,7 @@ import {
   MODE_MEASURE,
   MODE_TRANSITION,
   MODE_PAINT,
+  MODE_MULTISELECT,
   DEFAULT_PAINT_CHAR,
   DEFAULT_LOCATION_SYMBOL,
   spanCorners,
@@ -1632,5 +1633,167 @@ describe('travelToTransition', () => {
     const editor = new Editor(project);
     editor.travelToTransition(spot.id);
     expect(editor.undo()).toBe(false);
+  });
+});
+
+describe('MODE_MULTISELECT: filter panel state', () => {
+  it('defaults every category to enabled', () => {
+    const editor = new Editor(Project.new());
+    expect(editor.multiSelectFilter).toEqual({
+      room: true,
+      segment: true,
+      note: true,
+      transition: true,
+      location: true,
+      door: true,
+      paint: true,
+    });
+  });
+
+  it('setMultiSelectFilter toggles one category without touching the others', () => {
+    const editor = new Editor(Project.new());
+    editor.setMultiSelectFilter('door', false);
+    expect(editor.multiSelectFilter.door).toBe(false);
+    expect(editor.multiSelectFilter.room).toBe(true);
+  });
+});
+
+describe('MODE_MULTISELECT: selection gesture', () => {
+  function buildScene() {
+    const project = Project.new(30, 20, 'floor0');
+    const plan = project.activeMap;
+    const roomA = plan.addRoom(1, 1, 5, 5);
+    const roomB = plan.addRoom(10, 1, 5, 5);
+    plan.addNote(20, 1, 'hi');
+    plan.toggleDoor(3, 1); // a door on roomA's top wall
+    plan.setPaint(25, 1, '~');
+    const editor = new Editor(project);
+    editor.setMode(MODE_MULTISELECT);
+    return { editor, plan, roomA, roomB };
+  }
+
+  it('a drag selects every enabled-category object whose bounds intersect the rect', () => {
+    const { editor, roomA } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6); // covers roomA and its door, not roomB/note/paint
+    editor.pointerUp(6, 6);
+    expect(editor.multiSelection.objects).toEqual([['room', roomA.id]]);
+    expect(editor.multiSelection.doors).toEqual(['3,1']);
+    expect(editor.multiSelection.paint).toEqual([]);
+  });
+
+  it('a drag respects the filter — unchecking a category excludes it even inside the rect', () => {
+    const { editor, roomA } = buildScene();
+    editor.setMultiSelectFilter('door', false);
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    expect(editor.multiSelection.objects).toEqual([['room', roomA.id]]);
+    expect(editor.multiSelection.doors).toEqual([]);
+  });
+
+  it('a click (no movement) selects just the topmost matching thing, paint over door over object', () => {
+    const { editor, plan } = buildScene();
+    plan.setPaint(3, 1, '#'); // same cell as the door, on top of roomA's wall
+    editor.pointerDown(3, 1);
+    editor.pointerUp(3, 1);
+    expect(editor.multiSelection).toEqual({ objects: [], doors: [], paint: ['3,1'] });
+  });
+
+  it('a click skips a category the filter has unchecked, falling through to the next layer', () => {
+    const { editor, plan } = buildScene();
+    plan.setPaint(3, 1, '#');
+    editor.setMultiSelectFilter('paint', false);
+    editor.pointerDown(3, 1);
+    editor.pointerUp(3, 1);
+    expect(editor.multiSelection).toEqual({ objects: [], doors: ['3,1'], paint: [] });
+  });
+
+  it('a plain drag/click replaces the previous selection', () => {
+    const { editor, roomA, roomB } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    expect(editor.multiSelection.objects).toEqual([['room', roomA.id]]);
+    editor.pointerDown(9, 0);
+    editor.pointerMove(16, 6);
+    editor.pointerUp(16, 6);
+    expect(editor.multiSelection.objects).toEqual([['room', roomB.id]]);
+  });
+
+  it('a Shift-drag adds to the existing selection instead of replacing it', () => {
+    const { editor, roomA, roomB } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    editor.pointerDown(9, 0, { shiftKey: true });
+    editor.pointerMove(16, 6);
+    editor.pointerUp(16, 6);
+    const kinds = editor.multiSelection.objects.map(([, id]) => id).sort();
+    expect(kinds).toEqual([roomA.id, roomB.id].sort());
+  });
+
+  it('a Shift-drag over an already-selected object does not duplicate it', () => {
+    const { editor, roomA } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    editor.pointerDown(0, 0, { shiftKey: true });
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    expect(editor.multiSelection.objects).toEqual([['room', roomA.id]]);
+  });
+
+  it('a plain click on empty space clears the selection', () => {
+    const { editor, roomA } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    expect(editor.multiSelection.objects).toEqual([['room', roomA.id]]);
+    editor.pointerDown(27, 15);
+    editor.pointerUp(27, 15);
+    expect(editor.multiSelection).toEqual({ objects: [], doors: [], paint: [] });
+  });
+
+  it('shows the marquee rectangle mid-drag via previewCells()', () => {
+    const { editor } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(2, 2);
+    expect(editor.previewCells().has('1,1')).toBe(true);
+    expect(editor.previewCells().has('0,0')).toBe(true);
+  });
+
+  it('selectionCells() highlights every selected object/door/paint cell', () => {
+    const { editor, roomA } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    const cells = editor.selectionCells();
+    expect(cells.has('1,1')).toBe(true); // roomA's own corner
+    expect(cells.has('3,1')).toBe(true); // the door on its wall
+    for (let y = roomA.y; y <= roomA.bottom; y++) {
+      for (let x = roomA.x; x <= roomA.right; x++) expect(cells.has(`${x},${y}`)).toBe(true);
+    }
+  });
+
+  it('selectionCells() shows the multi-selection even outside MULTISELECT mode, once non-empty', () => {
+    const { editor } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    editor.setMode(MODE_SELECT);
+    expect(editor.selectionCells().has('1,1')).toBe(true);
+  });
+
+  it('a fresh Select-mode click clears the stale multi-selection, so the two never visually fight', () => {
+    const { editor } = buildScene();
+    editor.pointerDown(0, 0);
+    editor.pointerMove(6, 6);
+    editor.pointerUp(6, 6);
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(20, 1); // clicks the note instead
+    editor.pointerUp(20, 1);
+    expect(editor.multiSelection).toEqual({ objects: [], doors: [], paint: [] });
+    expect(editor.selection[0]).toBe('note');
   });
 });

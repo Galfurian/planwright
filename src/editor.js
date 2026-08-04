@@ -29,6 +29,7 @@ export const MODE_LOCATION = 'LOCATION';
 export const MODE_MEASURE = 'MEASURE';
 export const MODE_TRANSITION = 'TRANSITION';
 export const MODE_PAINT = 'PAINT';
+export const MODE_MULTISELECT = 'MULTISELECT';
 export const MODES = [
   MODE_SELECT,
   MODE_ROOM,
@@ -39,6 +40,7 @@ export const MODES = [
   MODE_MEASURE,
   MODE_TRANSITION,
   MODE_PAINT,
+  MODE_MULTISELECT,
 ];
 
 export const DEFAULT_PAINT_CHAR = '#';
@@ -68,6 +70,22 @@ export function orthogonalEndpoint(start, end) {
   const [x2, y2] = end;
   if (Math.abs(x2 - x1) >= Math.abs(y2 - y1)) return [x2, y1];
   return [x1, y2];
+}
+
+function dedupeObjectPairs(pairs) {
+  const seen = new Set();
+  const out = [];
+  for (const pair of pairs) {
+    const key = `${pair[0]}:${pair[1]}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(pair);
+  }
+  return out;
+}
+
+function dedupeKeys(keys) {
+  return Array.from(new Set(keys));
 }
 
 const FIELD_SPECS = {
@@ -178,6 +196,16 @@ export class Editor {
     this.pendingFocusField = null;
     this.paintChar = DEFAULT_PAINT_CHAR;
     this.drawStyle = DEFAULT_DRAW_STYLE;
+    this.multiSelectFilter = {
+      room: true,
+      segment: true,
+      note: true,
+      transition: true,
+      location: true,
+      door: true,
+      paint: true,
+    };
+    this.multiSelection = { objects: [], doors: [], paint: [] };
   }
 
   /** Replace the entire session in place — used by document-controller.js's
@@ -193,6 +221,7 @@ export class Editor {
     this.mode = MODE_SELECT;
     this.selection = null;
     this.drag = null;
+    this.multiSelection = { objects: [], doors: [], paint: [] };
     this.measurement = null;
     this._fieldSessionOpen = false;
     this._fieldSnapshot = null;
@@ -235,6 +264,14 @@ export class Editor {
    * selected. */
   setDrawStyle(style) {
     this.drawStyle = style;
+  }
+
+  /** Toggles one category in the Multi-select filter panel — which
+   * object kinds (plus doors/paint) a drag or click in MODE_MULTISELECT
+   * can pick up. Not undo-tracked — a tool preference, like drawStyle/
+   * paintChar, persisted across mode switches but not replaceProject(). */
+  setMultiSelectFilter(kind, enabled) {
+    this.multiSelectFilter[kind] = enabled;
   }
 
   // ---------------------------------------------------------- undo/redo
@@ -389,7 +426,7 @@ export class Editor {
 
   // ----------------------------------------------------------- pointer
 
-  pointerDown(x, y) {
+  pointerDown(x, y, { shiftKey = false } = {}) {
     this.lastOutcome = '';
     if (this._fieldSessionOpen) this.blurField();
     if (this.mode === MODE_SELECT) return this._selectDown(x, y);
@@ -414,6 +451,10 @@ export class Editor {
       this._pushUndo();
       this.drag = { kind: 'paint', start: [x, y], current: [x, y] };
       this.plan.setPaint(x, y, this.paintChar);
+      return;
+    }
+    if (this.mode === MODE_MULTISELECT) {
+      this.drag = { kind: 'multiselect', start: [x, y], current: [x, y], additive: shiftKey };
       return;
     }
   }
@@ -441,6 +482,8 @@ export class Editor {
       this.measurement.end = [x, y];
       return;
     }
+    if (drag.kind === 'multiselect')
+      return this._finishMultiSelect(drag.start, [x, y], drag.additive);
     if (drag.kind === 'move' || drag.kind === 'resize' || drag.kind === 'paint') {
       this._dropNoopUndo();
     }
@@ -451,6 +494,7 @@ export class Editor {
   }
 
   _selectDown(x, y) {
+    this.multiSelection = { objects: [], doors: [], paint: [] };
     if (this._tryBeginResize(x, y)) return;
     const picked = this.pickAt(x, y);
     this.selection = picked;
@@ -558,6 +602,97 @@ export class Editor {
       this.drawStyle,
     );
     this.selection = ['segment', segment.id];
+  }
+
+  /** Resolves a completed Multi-select drag/click into `multiSelection`.
+   * A click (start === end) picks just the topmost matching thing under
+   * that one cell (layering: paint, then location, then door, then the
+   * topmost remaining object — the same order deleteAt's middle-click-
+   * delete already uses). A real drag matches every enabled category
+   * whose bounds intersect the rectangle. `additive` (Shift held at
+   * pointerDown) merges into the existing selection instead of
+   * replacing it, deduplicated so re-dragging over the same area is a
+   * no-op, not a pile of duplicate entries. */
+  _finishMultiSelect(start, end, additive) {
+    const [x1, y1, x2, y2] = spanCorners(start, end);
+    const isClick = start[0] === end[0] && start[1] === end[1];
+    const found = isClick
+      ? this._multiSelectClickAt(start[0], start[1])
+      : this._multiSelectRect(x1, y1, x2, y2);
+    this.multiSelection = additive
+      ? {
+          objects: dedupeObjectPairs([...this.multiSelection.objects, ...found.objects]),
+          doors: dedupeKeys([...this.multiSelection.doors, ...found.doors]),
+          paint: dedupeKeys([...this.multiSelection.paint, ...found.paint]),
+        }
+      : found;
+  }
+
+  _multiSelectRect(x1, y1, x2, y2) {
+    const objectKinds = ['room', 'segment', 'note', 'transition', 'location'].filter(
+      (kind) => this.multiSelectFilter[kind],
+    );
+    const objects = objectKinds.length ? this.plan.objectsInRect(x1, y1, x2, y2, objectKinds) : [];
+    const doors = this.multiSelectFilter.door ? this._doorKeysInRect(x1, y1, x2, y2) : [];
+    const paint = this.multiSelectFilter.paint ? this._paintKeysInRect(x1, y1, x2, y2) : [];
+    return { objects, doors, paint };
+  }
+
+  _multiSelectClickAt(x, y) {
+    const empty = { objects: [], doors: [], paint: [] };
+    if (this.multiSelectFilter.paint && this.plan.paintAt(x, y) !== null) {
+      return { ...empty, paint: [`${x},${y}`] };
+    }
+    if (this.multiSelectFilter.location) {
+      const location = this.plan.locationAt(x, y);
+      if (location !== null) return { ...empty, objects: [['location', location.id]] };
+    }
+    if (this.multiSelectFilter.door) {
+      const doorKey = this._doorKeyAt(x, y);
+      if (doorKey !== null) return { ...empty, doors: [doorKey] };
+    }
+    for (const kind of ['note', 'transition', 'room', 'segment']) {
+      if (!this.multiSelectFilter[kind]) continue;
+      const hit = this.plan.hitObject(kind, x, y);
+      if (hit !== null) return { ...empty, objects: [[kind, hit.id]] };
+    }
+    return empty;
+  }
+
+  _doorKeyAt(x, y) {
+    for (const door of this.plan.doors) {
+      const cell = this.plan.doorCell(door);
+      if (cell !== null && cell[0] === x && cell[1] === y) return `${x},${y}`;
+    }
+    return null;
+  }
+
+  _doorKeysInRect(x1, y1, x2, y2) {
+    const keys = [];
+    for (const door of this.plan.doors) {
+      const cell = this.plan.doorCell(door);
+      if (cell === null) continue;
+      const [x, y] = cell;
+      if (x >= x1 && x <= x2 && y >= y1 && y <= y2) keys.push(`${x},${y}`);
+    }
+    return keys;
+  }
+
+  _paintKeysInRect(x1, y1, x2, y2) {
+    const keys = [];
+    for (const key of this.plan.paint.keys()) {
+      const [x, y] = key.split(',').map(Number);
+      if (x >= x1 && x <= x2 && y >= y1 && y <= y2) keys.push(key);
+    }
+    return keys;
+  }
+
+  _multiSelectionIsEmpty() {
+    return (
+      this.multiSelection.objects.length === 0 &&
+      this.multiSelection.doors.length === 0 &&
+      this.multiSelection.paint.length === 0
+    );
   }
 
   _toggleDoor(x, y) {
@@ -872,6 +1007,7 @@ export class Editor {
    * notes use their bounding rect (identical for both, since both are
    * plain RectBounds). */
   selectionCells() {
+    if (!this._multiSelectionIsEmpty()) return this._multiSelectionCells();
     if (this.selection === null) return new Set();
     const [kind, objId] = this.selection;
     const obj = this.plan.getObject(kind, objId);
@@ -887,6 +1023,24 @@ export class Editor {
     return cells;
   }
 
+  _multiSelectionCells() {
+    const cells = new Set();
+    for (const [kind, id] of this.multiSelection.objects) {
+      const obj = this.plan.getObject(kind, id);
+      if (obj === null) continue;
+      if (kind === 'segment' || kind === 'location') {
+        for (const [x, y] of obj.cells()) cells.add(`${x},${y}`);
+        continue;
+      }
+      for (let y = obj.y; y <= obj.bottom; y++) {
+        for (let x = obj.x; x <= obj.right; x++) cells.add(`${x},${y}`);
+      }
+    }
+    for (const key of this.multiSelection.doors) cells.add(key);
+    for (const key of this.multiSelection.paint) cells.add(key);
+    return cells;
+  }
+
   /** Cell keys covered by an in-progress ROOM/WALL draw drag, for grid.js
    * to preview before the object actually exists. */
   previewCells() {
@@ -897,7 +1051,11 @@ export class Editor {
     }
     if (this.drag === null) return new Set();
     const cells = new Set();
-    if (this.drag.kind === 'draw-room' || this.drag.kind === 'draw-transition') {
+    if (
+      this.drag.kind === 'draw-room' ||
+      this.drag.kind === 'draw-transition' ||
+      this.drag.kind === 'multiselect'
+    ) {
       const [x1, y1, x2, y2] = spanCorners(this.drag.start, this.drag.current);
       for (let y = y1; y <= y2; y++) {
         for (let x = x1; x <= x2; x++) cells.add(`${x},${y}`);
