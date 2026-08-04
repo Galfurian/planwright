@@ -54,6 +54,40 @@ export function measurementSummary(start, end, metersPerCell = null) {
   );
 }
 
+function locationName(location) {
+  const label = typeof location.label === 'string' ? location.label : '';
+  const singleLine = label
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(' ');
+  return singleLine || location.symbol || '(unnamed)';
+}
+
+/** Coordinates and nearest neighbors for a selected regional-map marker. */
+export function locationStatusSummary(plan, location, metersPerCell = null, limit = 5) {
+  const prefix = `Location: x ${location.x}, y ${location.y}`;
+  const nearest = plan.locations
+    .filter((other) => other.id !== location.id)
+    .map((other) => ({
+      location: other,
+      measurement: measurementBetween([location.x, location.y], [other.x, other.y], metersPerCell),
+    }))
+    .sort(
+      (left, right) =>
+        left.measurement.tiles - right.measurement.tiles || left.location.id - right.location.id,
+    )
+    .slice(0, Math.max(0, limit));
+  if (nearest.length === 0) return prefix;
+
+  const neighbors = nearest.map(({ location: other, measurement }) => {
+    const scaled =
+      measurement.meters === null ? '' : ` / ${formatMeasurementNumber(measurement.meters)} m`;
+    return `${locationName(other)} ${formatMeasurementNumber(measurement.tiles)} tiles${scaled}`;
+  });
+  return `${prefix} · Nearest: ${neighbors.join(' · ')}`;
+}
+
 function dimensionsValue(width, height, metersPerCell) {
   const tiles = `${width} × ${height} tiles`;
   if (metersPerCell === null) return tiles;

@@ -123,7 +123,10 @@ every Brush palette—nature, water, vegetation, terrain, dungeons, buildings,
 box drawing, and shading—plus a large dedicated set for settlements,
 natural features, routes, notable sites, and factions. Glyph names appear
 only as optional tooltips; the location's own label defines its meaning.
-The label is centered automatically.
+The label is centered automatically. All categories remain visible in one
+continuous list; widen the sidebar from its left divider to fit more symbols
+per row. The status bar shows a selected marker's map coordinates and its five
+nearest locations, including real-world distances when a scale is configured.
 
 A location's marker and label select, move, delete, undo, save, and export as
 one object. Its same object panel remains available in Location mode and
@@ -156,10 +159,11 @@ pointed at it in sync.
 
 The **Brush** (`U`) stamps a single character onto the grid, freeform —
 click or drag to paint a stroke, one undo step per stroke. The sidebar
-shows a palette picker: a dropdown to choose which named set is showing
-(box-drawing single/heavy/dashed/arcs & diagonals/double lines, shading
-blocks, or a themed Nature/Dungeon/Buildings symbol set) and small
-square buttons for each symbol in it, plus a dedicated Eraser. The
+shows every named set in one continuous categorized list (box-drawing
+single/heavy/dashed/arcs & diagonals/double lines, shading blocks, or a
+themed Nature/Dungeon/Buildings symbol set), with small square buttons for
+each symbol and a dedicated Eraser. The whole sidebar scrolls as one surface
+and can be resized from its left divider. The
 box-drawing sets deliberately exclude every character that mixes a light
 and a heavy line in one glyph (only pure-light, pure-heavy, or pure-
 double glyphs are offered) — those mixed-weight junctions aren't

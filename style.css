@@ -210,11 +210,35 @@ body {
 
 #sidebar {
   width: 280px;
+  min-width: 220px;
+  max-width: 720px;
   flex-shrink: 0;
   background: var(--panel);
-  border-left: 1px solid var(--border);
   padding: 12px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+#sidebar-resizer {
+  width: 6px;
+  flex: 0 0 6px;
+  cursor: col-resize;
+  background: var(--border);
+  border-left: 2px solid var(--panel);
+  border-right: 2px solid var(--panel);
+  outline: none;
+  transition: background 0.12s;
+}
+
+#sidebar-resizer:hover,
+#sidebar-resizer:focus-visible,
+body.resizing-sidebar #sidebar-resizer {
+  background: var(--accent);
+}
+
+body.resizing-sidebar {
+  cursor: col-resize;
+  user-select: none;
 }
 
 #info-panel label {
@@ -278,14 +302,57 @@ body {
   color: var(--accent);
 }
 
-.symbol-palette-field > select {
-  margin-bottom: 8px;
+.symbol-palette-groups {
+  padding-right: 2px;
 }
 
-.symbol-palette-groups {
-  max-height: 260px;
-  overflow-y: auto;
-  padding-right: 2px;
+.palette-separator {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 7px;
+  min-width: 0;
+}
+
+.palette-separator-line {
+  height: var(--separator-thickness);
+  min-width: 8px;
+  flex: 1;
+  background: var(--border2);
+  align-self: center;
+}
+
+.palette-separator[data-line-position='above'] .palette-separator-line {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.palette-separator[data-line-position='below'] .palette-separator-line {
+  align-self: flex-end;
+  margin-bottom: 2px;
+}
+
+.palette-separator[data-label-align='left'] .palette-separator-line-before,
+.palette-separator[data-label-align='right'] .palette-separator-line-after {
+  display: none;
+}
+
+.palette-separator-label {
+  color: var(--text3);
+  font-size: 10px;
+  letter-spacing: 0.45px;
+  line-height: 1.2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-transform: uppercase;
+}
+
+.palette-separator-palette {
+  margin-top: 16px;
+}
+
+.palette-separator-palette .palette-separator-label {
+  color: var(--text2);
+  font-size: 11px;
 }
 
 .object-facts {
@@ -323,11 +390,22 @@ body {
 }
 
 #status-bar {
+  display: flex;
+  gap: 12px;
   padding: 6px 10px;
   background: var(--surface);
   border-top: 1px solid var(--border);
   font-size: 12px;
   color: var(--text2);
+  flex-shrink: 0;
+}
+
+#status-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#draft-badge {
   flex-shrink: 0;
 }
 

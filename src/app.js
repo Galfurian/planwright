@@ -22,7 +22,7 @@ import {
 } from './editor.js';
 import { transitionTargetStatus } from './model.js';
 import { PAINT_PALETTES } from './paint-palette.js';
-import { measurementSummary, roomMetricRows } from './measurements.js';
+import { locationStatusSummary, measurementSummary, roomMetricRows } from './measurements.js';
 import { buildGrid, redraw, attachPointerEvents } from './grid.js';
 import { wireGridSettingsDialog } from './grid-settings-dialog.js';
 import { wireConfirmDialog } from './confirm-dialog.js';
@@ -45,8 +45,6 @@ const modeButtons = Array.from(document.querySelectorAll('.mode-btn'));
 const infoPanel = document.getElementById('info-panel');
 const fieldElements = {};
 let currentSelectionKey = null;
-let activePaletteIndex = 0;
-let activeLocationPaletteIndex = 0;
 const statusText = document.getElementById('status-text');
 const draftBadge = document.getElementById('draft-badge');
 const scaleRuler = document.getElementById('scale-ruler');
@@ -62,10 +60,73 @@ const overmapDeleteBtn = document.getElementById('overmap-delete-btn');
 const overmapCloseBtn = document.getElementById('overmap-close-btn');
 const fileMenuEl = document.getElementById('file-menu');
 const fileMenuButtons = Array.from(fileMenuEl.querySelectorAll('.file-menu-items button'));
+const bodyEl = document.getElementById('body');
+const toolbarEl = document.getElementById('toolbar');
+const sidebarEl = document.getElementById('sidebar');
+const sidebarResizerEl = document.getElementById('sidebar-resizer');
 
 document.documentElement.style.setProperty('--overmap-card-w', `${OVERMAP_CARD_WIDTH}px`);
 document.documentElement.style.setProperty('--overmap-card-h', `${OVERMAP_CARD_HEIGHT}px`);
 document.documentElement.style.setProperty('--overmap-gap', `${OVERMAP_GRID_GAP}px`);
+
+// These are intentionally code-level presentation settings rather than
+// user preferences. Both palette controls use the same renderer, so changing
+// one separator recipe changes Brush and Location consistently. Lines are
+// separate flex items and therefore never run through their label.
+const PALETTE_SEPARATOR_CONFIG = Object.freeze({
+  palette: Object.freeze({ labelAlign: 'center', linePosition: 'middle', thickness: 2 }),
+  group: Object.freeze({ labelAlign: 'left', linePosition: 'middle', thickness: 1 }),
+});
+
+const SIDEBAR_MIN_WIDTH = 220;
+const SIDEBAR_MAX_WIDTH = 720;
+const MIN_CANVAS_WIDTH = 180;
+
+function setSidebarWidth(requestedWidth) {
+  const layoutReservedWidth =
+    toolbarEl.getBoundingClientRect().width +
+    sidebarResizerEl.getBoundingClientRect().width +
+    MIN_CANVAS_WIDTH;
+  const availableMaximum = Math.max(
+    SIDEBAR_MIN_WIDTH,
+    Math.min(SIDEBAR_MAX_WIDTH, bodyEl.clientWidth - layoutReservedWidth),
+  );
+  const width = Math.min(availableMaximum, Math.max(SIDEBAR_MIN_WIDTH, requestedWidth));
+  sidebarEl.style.width = `${width}px`;
+  sidebarResizerEl.setAttribute('aria-valuemin', String(SIDEBAR_MIN_WIDTH));
+  sidebarResizerEl.setAttribute('aria-valuemax', String(availableMaximum));
+  sidebarResizerEl.setAttribute('aria-valuenow', String(Math.round(width)));
+}
+
+let sidebarResizeStart = null;
+sidebarResizerEl.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  event.preventDefault();
+  sidebarResizeStart = { pointerX: event.clientX, width: sidebarEl.getBoundingClientRect().width };
+  sidebarResizerEl.setPointerCapture(event.pointerId);
+  document.body.classList.add('resizing-sidebar');
+});
+sidebarResizerEl.addEventListener('pointermove', (event) => {
+  if (sidebarResizeStart === null) return;
+  setSidebarWidth(sidebarResizeStart.width + sidebarResizeStart.pointerX - event.clientX);
+});
+function finishSidebarResize(event) {
+  if (sidebarResizeStart === null) return;
+  sidebarResizeStart = null;
+  if (sidebarResizerEl.hasPointerCapture(event.pointerId)) {
+    sidebarResizerEl.releasePointerCapture(event.pointerId);
+  }
+  document.body.classList.remove('resizing-sidebar');
+}
+sidebarResizerEl.addEventListener('pointerup', finishSidebarResize);
+sidebarResizerEl.addEventListener('pointercancel', finishSidebarResize);
+sidebarResizerEl.addEventListener('keydown', (event) => {
+  const direction = event.key === 'ArrowLeft' ? 1 : event.key === 'ArrowRight' ? -1 : 0;
+  if (direction === 0) return;
+  event.preventDefault();
+  setSidebarWidth(sidebarEl.getBoundingClientRect().width + direction * 20);
+});
+window.addEventListener('resize', () => setSidebarWidth(sidebarEl.getBoundingClientRect().width));
 
 // gridHandle (renamed from `handle`, Plan 3's name) is grid.js's DOM
 // handle — an unrelated concept from document-controller.js's fileHandle,
@@ -569,12 +630,41 @@ window.addEventListener('keyup', (event) => {
 
 // -------------------------------------------------------------- info panel
 
-/** Rebuilds the sidebar as the Brush's palette picker: a <select> for
- * which named palette is showing, then that palette's groups as rows
- * of small square symbol buttons. Rebuilt from scratch only when
- * (re)entering Paint mode or switching palettes — picking a symbol
- * just updates the "active" class via syncPaintPaletteSelection(),
- * below, not a full rebuild. */
+/** Add a code-configurable heading whose line never crosses its label. */
+function addPaletteSeparator(container, text, variant) {
+  const config = PALETTE_SEPARATOR_CONFIG[variant];
+  const separator = document.createElement('div');
+  separator.className = `palette-separator palette-separator-${variant}`;
+  separator.dataset.labelAlign = config.labelAlign;
+  separator.dataset.linePosition = config.linePosition;
+  separator.style.setProperty('--separator-thickness', `${config.thickness}px`);
+
+  const before = document.createElement('span');
+  before.className = 'palette-separator-line palette-separator-line-before';
+  const label = document.createElement('span');
+  label.className = 'palette-separator-label';
+  label.textContent = text;
+  const after = document.createElement('span');
+  after.className = 'palette-separator-line palette-separator-line-after';
+  separator.append(before, label, after);
+  container.appendChild(separator);
+}
+
+/** Render every palette and group in one continuous, wrapping list. */
+function buildCategorizedPalette(container, palettes, addSymbolButton) {
+  for (const palette of palettes) {
+    addPaletteSeparator(container, palette.name, 'palette');
+    for (const group of palette.groups) {
+      if (group.name !== null) addPaletteSeparator(container, group.name, 'group');
+      const row = document.createElement('div');
+      row.className = 'paint-symbols';
+      for (const symbol of group.symbols) addSymbolButton(row, symbol);
+      container.appendChild(row);
+    }
+  }
+}
+
+/** Rebuild the sidebar with every Brush palette in one scrolling list. */
 /** `displayChar` is what the button shows/is titled; `paintChar` is what
  * it actually sets editor.paintChar to when clicked — distinct for the
  * Eraser, which displays "⌫" but sets an empty paintChar (erase),
@@ -602,33 +692,9 @@ function buildPaintPalette() {
   eraserRow.className = 'paint-symbols';
   addPaintSymbolButton(eraserRow, '⌫', 'Eraser — clears a painted cell', '');
   infoPanel.appendChild(eraserRow);
-
-  const paletteSelect = document.createElement('select');
-  PAINT_PALETTES.forEach((palette, index) => {
-    const option = document.createElement('option');
-    option.value = String(index);
-    option.textContent = palette.name;
-    paletteSelect.appendChild(option);
-  });
-  paletteSelect.value = String(activePaletteIndex);
-  paletteSelect.addEventListener('change', () => {
-    activePaletteIndex = Number(paletteSelect.value);
-    buildPaintPalette();
-  });
-  infoPanel.appendChild(paletteSelect);
-
-  const palette = PAINT_PALETTES[activePaletteIndex];
-  for (const group of palette.groups) {
-    if (group.name !== null) {
-      const label = document.createElement('label');
-      label.textContent = group.name;
-      infoPanel.appendChild(label);
-    }
-    const row = document.createElement('div');
-    row.className = 'paint-symbols';
-    for (const { char, title } of group.symbols) addPaintSymbolButton(row, char, title);
-    infoPanel.appendChild(row);
-  }
+  buildCategorizedPalette(infoPanel, PAINT_PALETTES, (row, { char, title }) =>
+    addPaintSymbolButton(row, char, title),
+  );
   syncPaintPaletteSelection();
 }
 
@@ -691,16 +757,6 @@ function buildSymbolPaletteControl(field, valueControl) {
   const container = document.createElement('div');
   container.className = 'symbol-palette-field';
 
-  const paletteSelect = document.createElement('select');
-  field.palettes.forEach((palette, index) => {
-    const option = document.createElement('option');
-    option.value = String(index);
-    option.textContent = palette.name;
-    paletteSelect.appendChild(option);
-  });
-  paletteSelect.value = String(activeLocationPaletteIndex);
-  container.appendChild(paletteSelect);
-
   const groupsHost = document.createElement('div');
   groupsHost.className = 'symbol-palette-groups';
   container.appendChild(groupsHost);
@@ -711,44 +767,22 @@ function buildSymbolPaletteControl(field, valueControl) {
     }
   }
 
-  function buildGroups() {
-    groupsHost.textContent = '';
-    const palette = field.palettes[activeLocationPaletteIndex];
-    for (const group of palette.groups) {
-      if (group.name !== null) {
-        const groupLabel = document.createElement('label');
-        groupLabel.textContent = group.name;
-        groupsHost.appendChild(groupLabel);
-      }
-      const row = document.createElement('div');
-      row.className = 'paint-symbols';
-      for (const { char, title } of group.symbols) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'paint-symbol-btn';
-        button.textContent = char;
-        button.title = title;
-        button.setAttribute('aria-label', title);
-        button.dataset.symbol = char;
-        button.addEventListener('click', () => {
-          valueControl.value = char;
-          syncSelection();
-          handleFieldEdit();
-        });
-        row.appendChild(button);
-      }
-      groupsHost.appendChild(row);
-    }
-    syncSelection();
-  }
-
-  paletteSelect.addEventListener('change', (event) => {
-    event.stopPropagation();
-    activeLocationPaletteIndex = Number(paletteSelect.value);
-    buildGroups();
+  buildCategorizedPalette(groupsHost, field.palettes, (row, { char, title }) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'paint-symbol-btn';
+    button.textContent = char;
+    button.title = title;
+    button.setAttribute('aria-label', title);
+    button.dataset.symbol = char;
+    button.addEventListener('click', () => {
+      valueControl.value = char;
+      syncSelection();
+      handleFieldEdit();
+    });
+    row.appendChild(button);
   });
-  paletteSelect.addEventListener('input', (event) => event.stopPropagation());
-  buildGroups();
+  syncSelection();
   container._syncSymbolSelection = syncSelection;
   return container;
 }
@@ -985,10 +1019,19 @@ function syncStatus() {
           editor.measurement.end,
           editor.project.metersPerCell,
         );
+  const selectedLocation =
+    editor.selection?.[0] === 'location' ? editor.plan.getLocation(editor.selection[1]) : null;
+  const location =
+    selectedLocation === null
+      ? null
+      : locationStatusSummary(editor.plan, selectedLocation, editor.project.metersPerCell, 5);
   const primary =
     ruler ||
+    location ||
     controller.status ||
     editor.lastOutcome ||
     `Mode: ${editor.mode} · Canvas ${editor.plan.cols}x${editor.plan.rows}`;
-  statusText.textContent = controller.dirty ? `${primary} · * unsaved changes` : primary;
+  const fullStatus = controller.dirty ? `${primary} · * unsaved changes` : primary;
+  statusText.textContent = fullStatus;
+  statusText.title = fullStatus;
 }

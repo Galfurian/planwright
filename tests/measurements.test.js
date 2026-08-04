@@ -1,11 +1,39 @@
 import { describe, expect, it } from 'vitest';
 import { FloorPlan } from '../src/model.js';
 import {
+  locationStatusSummary,
   measurementBetween,
   measurementSummary,
   rasterLineCells,
   roomMetricRows,
 } from '../src/measurements.js';
+
+describe('location status', () => {
+  it('shows coordinates and the five closest named markers', () => {
+    const plan = new FloorPlan({ cols: 40, rows: 30 });
+    const selected = plan.addLocation(10, 10, 'Center');
+    plan.addLocation(13, 14, "Ren's\nHome");
+    plan.addLocation(10, 12, 'North');
+    plan.addLocation(8, 10, '', '♜');
+    plan.addLocation(15, 10, 'East');
+    plan.addLocation(10, 16, 'South');
+    plan.addLocation(30, 20, 'Too far');
+
+    expect(locationStatusSummary(plan, selected)).toBe(
+      "Location: x 10, y 10 · Nearest: North 2 tiles · ♜ 2 tiles · Ren's Home 5 tiles · East 5 tiles · South 6 tiles",
+    );
+  });
+
+  it('adds scaled distance and handles a map without neighbors', () => {
+    const plan = new FloorPlan({ cols: 20, rows: 20 });
+    const selected = plan.addLocation(2, 3, 'Only');
+    expect(locationStatusSummary(plan, selected, 2)).toBe('Location: x 2, y 3');
+    plan.addLocation(5, 7, 'Camp');
+    expect(locationStatusSummary(plan, selected, 2)).toBe(
+      'Location: x 2, y 3 · Nearest: Camp 5 tiles / 10 m',
+    );
+  });
+});
 
 describe('ruler geometry', () => {
   it('measures straight-line tile distance and offsets', () => {
