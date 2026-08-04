@@ -36,6 +36,7 @@ src/
   overmap-view.js           the Overmap: draggable map cards, connectors
   paint-palette.js          the Brush's symbol palette data (box-drawing,
                              shading, themed sets)
+  measurements.js           ruler geometry and scaled room measurements
   app.js                    DOM wiring: toolbar, shortcuts, info panel
 tests/          unit tests (Vitest)
 index.html
@@ -76,6 +77,7 @@ npm run check   # format check + lint + tests
 | `D`                        | Click a room wall to toggle a door                                      |
 | `T`                        | Click to place free text                                                |
 | `L`                        | Place a labeled map location with a selectable marker                   |
+| `M`                        | Drag a ruler between two cells                                          |
 | `P`                        | Drag a transition area linking tiles to another map                     |
 | Double-click a transition  | Travel to its target map                                                |
 | `U`                        | Brush: click or drag to stamp the selected palette symbol               |
@@ -101,6 +103,15 @@ drawn. Where a single-style and a double-style wall meet, the junction
 renders with the matching Unicode mixed-weight character (e.g. `╞`, `╒`)
 automatically, the same way two single-style walls already merge into a
 plain `├` or `┬`.
+
+## Measuring
+
+The **Measure** tool (`M`, or the `↔` toolbar button) drags a straight ruler
+between two cell centers and leaves its raster line highlighted after release.
+The status bar reports straight-line distance in tiles plus horizontal and
+vertical tile offsets. When Grid Settings defines meters per cell, the same
+readout also includes the real-world distance in meters. Measurements are
+temporary editor state: they are not saved or exported.
 
 ## Locations
 
@@ -177,6 +188,11 @@ Selecting an object shows its editable fields — a room's ID/name/
 description, a transition's target map, free text, and so on — driven by
 a declarative field spec per object kind. Fields commit on blur/Enter and
 participate in undo/redo as a single atomic step.
+
+A selected room also shows a compact **Room facts** block with total and
+interior dimensions, total and interior area, and attached door count. Tile
+dimensions remain visible at all times; with meters per cell configured, the
+same rows add meter dimensions and square-meter areas.
 
 ## Notes
 

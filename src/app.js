@@ -16,11 +16,13 @@ import {
   MODE_DOOR,
   MODE_TEXT,
   MODE_LOCATION,
+  MODE_MEASURE,
   MODE_TRANSITION,
   MODE_PAINT,
 } from './editor.js';
 import { transitionTargetStatus } from './model.js';
 import { PAINT_PALETTES } from './paint-palette.js';
+import { measurementSummary, roomMetricRows } from './measurements.js';
 import { buildGrid, redraw, attachPointerEvents } from './grid.js';
 import { wireGridSettingsDialog } from './grid-settings-dialog.js';
 import { wireConfirmDialog } from './confirm-dialog.js';
@@ -492,6 +494,7 @@ const MODE_KEYS = {
   d: MODE_DOOR,
   t: MODE_TEXT,
   l: MODE_LOCATION,
+  m: MODE_MEASURE,
   p: MODE_TRANSITION,
   u: MODE_PAINT,
 };
@@ -755,6 +758,37 @@ function syncSymbolPaletteSelection() {
   if (container !== null) container._syncSymbolSelection();
 }
 
+function buildRoomFacts() {
+  const section = document.createElement('section');
+  section.className = 'object-facts';
+  const title = document.createElement('h3');
+  title.textContent = 'Room facts';
+  section.appendChild(title);
+  for (const label of ['Total size', 'Interior size', 'Total area', 'Interior area', 'Doors']) {
+    const row = document.createElement('div');
+    row.className = 'object-fact-row';
+    row.dataset.roomFact = label;
+    const name = document.createElement('span');
+    name.textContent = label;
+    const value = document.createElement('strong');
+    row.appendChild(name);
+    row.appendChild(value);
+    section.appendChild(row);
+  }
+  infoPanel.appendChild(section);
+}
+
+function syncRoomFacts() {
+  if (editor.selection === null || editor.selection[0] !== 'room') return;
+  const room = editor.plan.getRoom(editor.selection[1]);
+  if (room === null) return;
+  for (const { label, value } of roomMetricRows(editor.plan, room, editor.project.metersPerCell)) {
+    const row = infoPanel.querySelector(`[data-room-fact="${label}"]`);
+    const valueEl = row?.querySelector('strong');
+    if (valueEl !== null && valueEl !== undefined) valueEl.textContent = value;
+  }
+}
+
 function buildFieldElements() {
   infoPanel.textContent = '';
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
@@ -823,6 +857,7 @@ function buildFieldElements() {
     fieldElements[field.name] = control;
   }
   if (editor.selection[0] === 'transition') buildTransitionExtras();
+  if (editor.selection[0] === 'room') buildRoomFacts();
 }
 
 /** Adds the invalid-target select option (preserving an imported/stale
@@ -893,6 +928,7 @@ function syncInfoPanel() {
       syncSymbolPaletteSelection();
     }
   }
+  syncRoomFacts();
 }
 
 infoPanel.addEventListener('focusin', () => editor.focusField());
@@ -941,7 +977,16 @@ infoPanel.addEventListener('keydown', (event) => {
 // ----------------------------------------------------------------- status
 
 function syncStatus() {
+  const ruler =
+    editor.measurement === null
+      ? null
+      : measurementSummary(
+          editor.measurement.start,
+          editor.measurement.end,
+          editor.project.metersPerCell,
+        );
   const primary =
+    ruler ||
     controller.status ||
     editor.lastOutcome ||
     `Mode: ${editor.mode} · Canvas ${editor.plan.cols}x${editor.plan.rows}`;

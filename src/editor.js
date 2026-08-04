@@ -18,6 +18,7 @@ import {
 } from './model.js';
 import { UndoHistory } from './history.js';
 import { LOCATION_PALETTES } from './paint-palette.js';
+import { rasterLineCells } from './measurements.js';
 
 export const MODE_SELECT = 'SELECT';
 export const MODE_ROOM = 'ROOM';
@@ -25,6 +26,7 @@ export const MODE_WALL = 'WALL';
 export const MODE_DOOR = 'DOOR';
 export const MODE_TEXT = 'TEXT';
 export const MODE_LOCATION = 'LOCATION';
+export const MODE_MEASURE = 'MEASURE';
 export const MODE_TRANSITION = 'TRANSITION';
 export const MODE_PAINT = 'PAINT';
 export const MODES = [
@@ -34,6 +36,7 @@ export const MODES = [
   MODE_DOOR,
   MODE_TEXT,
   MODE_LOCATION,
+  MODE_MEASURE,
   MODE_TRANSITION,
   MODE_PAINT,
 ];
@@ -168,6 +171,7 @@ export class Editor {
     this.mode = MODE_SELECT;
     this.selection = null;
     this.drag = null;
+    this.measurement = null;
     this._fieldSessionOpen = false;
     this._fieldSnapshot = null;
     this.lastOutcome = '';
@@ -189,6 +193,7 @@ export class Editor {
     this.mode = MODE_SELECT;
     this.selection = null;
     this.drag = null;
+    this.measurement = null;
     this._fieldSessionOpen = false;
     this._fieldSnapshot = null;
     this.lastOutcome = '';
@@ -212,6 +217,7 @@ export class Editor {
       throw new Error(`Unknown editor mode: ${mode}`);
     }
     this._cancelActiveDrag();
+    this.measurement = null;
     this.mode = mode;
   }
 
@@ -289,6 +295,7 @@ export class Editor {
    * A `draw-room`/`draw-wall` preview never touched the model, so
    * cancelling one is just discarding it. */
   _cancelActiveDrag() {
+    if (this.drag !== null && this.drag.kind === 'measure') this.measurement = null;
     if (
       this.drag !== null &&
       (this.drag.kind === 'move' || this.drag.kind === 'resize' || this.drag.kind === 'paint')
@@ -397,6 +404,11 @@ export class Editor {
     if (this.mode === MODE_DOOR) return this._toggleDoor(x, y);
     if (this.mode === MODE_TEXT) return this._placeOrEditText(x, y);
     if (this.mode === MODE_LOCATION) return this._placeOrEditLocation(x, y);
+    if (this.mode === MODE_MEASURE) {
+      this.measurement = { start: [x, y], end: [x, y] };
+      this.drag = { kind: 'measure', start: [x, y], current: [x, y] };
+      return;
+    }
     if (this.mode === MODE_TRANSITION) return this._placeOrEditTransition(x, y);
     if (this.mode === MODE_PAINT) {
       this._pushUndo();
@@ -414,6 +426,7 @@ export class Editor {
     if (this.drag.kind === 'move') this._applyMove(x, y);
     else if (this.drag.kind === 'resize') this._applyResize(x, y);
     else if (this.drag.kind === 'paint') this.plan.setPaint(x, y, this.paintChar);
+    else if (this.drag.kind === 'measure') this.measurement.end = [x, y];
   }
 
   pointerUp(rawX, rawY) {
@@ -424,6 +437,10 @@ export class Editor {
     if (drag.kind === 'draw-room') return this._finishDrawRoom(drag.start, [x, y]);
     if (drag.kind === 'draw-wall') return this._finishDrawWall(drag.start, [x, y]);
     if (drag.kind === 'draw-transition') return this._finishDrawTransition(drag.start, [x, y]);
+    if (drag.kind === 'measure') {
+      this.measurement.end = [x, y];
+      return;
+    }
     if (drag.kind === 'move' || drag.kind === 'resize' || drag.kind === 'paint') {
       this._dropNoopUndo();
     }
@@ -739,6 +756,7 @@ export class Editor {
    * were if you close it again without picking anything. */
   pauseInteraction() {
     this._cancelActiveDrag();
+    this.measurement = null;
     this.blurField();
   }
 
@@ -859,6 +877,11 @@ export class Editor {
   /** Cell keys covered by an in-progress ROOM/WALL draw drag, for grid.js
    * to preview before the object actually exists. */
   previewCells() {
+    if (this.measurement !== null) {
+      return new Set(
+        rasterLineCells(this.measurement.start, this.measurement.end).map(([x, y]) => `${x},${y}`),
+      );
+    }
     if (this.drag === null) return new Set();
     const cells = new Set();
     if (this.drag.kind === 'draw-room' || this.drag.kind === 'draw-transition') {

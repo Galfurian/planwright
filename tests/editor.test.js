@@ -8,6 +8,7 @@ import {
   MODE_DOOR,
   MODE_TEXT,
   MODE_LOCATION,
+  MODE_MEASURE,
   MODE_TRANSITION,
   MODE_PAINT,
   DEFAULT_PAINT_CHAR,
@@ -465,6 +466,36 @@ describe('LOCATION mode', () => {
     });
     expect(editor.undo()).toBe(true);
     expect(editor.plan.getLocation(location.id).label).toBe('HAVEN');
+  });
+});
+
+describe('MEASURE mode', () => {
+  it('tracks a drag, previews its raster line, and keeps the result after release', () => {
+    const editor = new Editor(Project.new(20, 10, 'floor0'));
+    editor.setMode(MODE_MEASURE);
+    editor.pointerDown(1, 1);
+    editor.pointerMove(5, 3);
+    expect(editor.measurement).toEqual({ start: [1, 1], end: [5, 3] });
+    expect(editor.previewCells()).toEqual(new Set(['1,1', '2,1', '3,2', '4,2', '5,3']));
+    editor.pointerUp(5, 3);
+    expect(editor.measurement).toEqual({ start: [1, 1], end: [5, 3] });
+    expect(editor.drag).toBeNull();
+    expect(editor.undo()).toBe(false);
+  });
+
+  it('clears a measurement when cancelled or when leaving Measure mode', () => {
+    const editor = new Editor(Project.new(20, 10, 'floor0'));
+    editor.setMode(MODE_MEASURE);
+    editor.pointerDown(1, 1);
+    editor.pointerMove(5, 3);
+    editor.pointerCancel();
+    expect(editor.measurement).toBeNull();
+
+    editor.pointerDown(2, 2);
+    editor.pointerUp(4, 2);
+    expect(editor.measurement).not.toBeNull();
+    editor.setMode(MODE_SELECT);
+    expect(editor.measurement).toBeNull();
   });
 });
 
