@@ -106,8 +106,9 @@ plain `├` or `┬`.
 
 The **Location** tool (`L`, or the `@` toolbar button) places a first-class
 regional-map marker. Its sidebar lets you enter the next location's label,
-choose an ASCII symbol (`@`, `*`, `+`, `x`, `o`, `O`, `#`, or `^`), and put
-the label above or below the marker. The label is centered automatically.
+choose an ASCII symbol (`@`, `*`, `+`, `x`, `o`, `O`, `#`, `^`, `!`, `?`,
+`$`, `%`, `&`, `~`, `=`, or `>`), and put the label above or below the
+marker. The label is centered automatically.
 
 A location's marker and label select, move, delete, undo, save, and export as
 one object. Switch to Select mode to edit an existing location's label,

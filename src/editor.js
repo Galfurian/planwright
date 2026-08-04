@@ -51,6 +51,14 @@ export const LOCATION_SYMBOLS = [
   { char: 'O', title: 'Large settlement' },
   { char: '#', title: 'Stronghold' },
   { char: '^', title: 'Peak' },
+  { char: '!', title: 'Important site' },
+  { char: '?', title: 'Unknown location' },
+  { char: '$', title: 'Market or trade post' },
+  { char: '%', title: 'Ruins' },
+  { char: '&', title: 'Special site' },
+  { char: '~', title: 'Harbor or coastal site' },
+  { char: '=', title: 'Bridge or crossing' },
+  { char: '>', title: 'Entrance or passage' },
 ];
 
 // Zones are metadata-only in the current UI. Everything else here can be

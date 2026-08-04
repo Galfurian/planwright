@@ -12,6 +12,7 @@ import {
   MODE_PAINT,
   DEFAULT_PAINT_CHAR,
   DEFAULT_LOCATION_SYMBOL,
+  LOCATION_SYMBOLS,
   spanCorners,
   orthogonalEndpoint,
   fieldSpecFor,
@@ -390,6 +391,30 @@ describe('TEXT mode', () => {
 });
 
 describe('LOCATION mode', () => {
+  it('offers an expanded ASCII marker palette with unique one-character symbols', () => {
+    const symbols = LOCATION_SYMBOLS.map(({ char }) => char);
+    expect(symbols).toEqual([
+      '@',
+      '*',
+      '+',
+      'x',
+      'o',
+      'O',
+      '#',
+      '^',
+      '!',
+      '?',
+      '$',
+      '%',
+      '&',
+      '~',
+      '=',
+      '>',
+    ]);
+    expect(new Set(symbols).size).toBe(symbols.length);
+    expect(symbols.every((symbol) => symbol.length === 1 && symbol.charCodeAt(0) < 128)).toBe(true);
+  });
+
   it('places a location using the selected symbol, label, and position', () => {
     const editor = new Editor(Project.new(20, 10, 'floor0'));
     expect(editor.locationSymbol).toBe(DEFAULT_LOCATION_SYMBOL);
