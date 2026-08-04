@@ -141,6 +141,15 @@ describe('room move/resize', () => {
     expect(plan.rooms).toEqual([]);
     expect(plan.doors).toEqual([]);
   });
+
+  it('can redraw an existing room with a different line style', () => {
+    const plan = makePlan();
+    const room = plan.addRoom(0, 0, 10, 5);
+    plan.setRoomStyle(room.id, 'double');
+    expect(room.style).toBe('double');
+    plan.setRoomStyle(room.id, 'invalid');
+    expect(room.style).toBe('double');
+  });
 });
 
 describe('doors', () => {

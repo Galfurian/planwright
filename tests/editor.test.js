@@ -50,6 +50,7 @@ describe('pure helpers', () => {
       id: 'A',
       name: 'HALL',
       description: 'Dusty.',
+      style: 'single',
     });
   });
 
@@ -202,7 +203,7 @@ describe('ROOM mode: draw-room drag', () => {
     expect(editor.plan.rooms.length).toBe(0);
   });
 
-  it('defaults to a single-line style, and draws a double-line room once selected', () => {
+  it('always creates a single-line room and requests focus for its name', () => {
     const project = Project.new(20, 20, 'floor0');
     const editor = new Editor(project);
     expect(editor.drawStyle).toBe('single');
@@ -210,11 +211,12 @@ describe('ROOM mode: draw-room drag', () => {
     editor.pointerDown(1, 1);
     editor.pointerUp(6, 5);
     expect(editor.plan.rooms[0].style).toBe('single');
+    expect(editor.pendingFocusField).toBe('name');
 
     editor.setDrawStyle('double');
     editor.pointerDown(8, 1);
     editor.pointerUp(13, 5);
-    expect(editor.plan.rooms[1].style).toBe('double');
+    expect(editor.plan.rooms[1].style).toBe('single');
   });
 });
 
@@ -408,6 +410,7 @@ describe('LOCATION mode', () => {
       '%',
       '&',
       '~',
+      'H',
       '=',
       '>',
     ]);
@@ -415,12 +418,8 @@ describe('LOCATION mode', () => {
     expect(symbols.every((symbol) => symbol.length === 1 && symbol.charCodeAt(0) < 128)).toBe(true);
   });
 
-  it('places a location using the selected symbol, label, and position', () => {
+  it('places a default location, selects it, and requests focus for its label', () => {
     const editor = new Editor(Project.new(20, 10, 'floor0'));
-    expect(editor.locationSymbol).toBe(DEFAULT_LOCATION_SYMBOL);
-    editor.setLocationSymbol('O');
-    editor.setLocationLabel('Greyhaven');
-    editor.setLocationLabelPosition('below');
     editor.setMode(MODE_LOCATION);
     editor.pointerDown(8, 4);
 
@@ -428,11 +427,12 @@ describe('LOCATION mode', () => {
     expect(location.toDict()).toMatchObject({
       x: 8,
       y: 4,
-      label: 'Greyhaven',
-      symbol: 'O',
-      label_position: 'below',
+      label: '',
+      symbol: DEFAULT_LOCATION_SYMBOL,
+      label_position: 'above',
     });
     expect(editor.selection).toEqual(['location', location.id]);
+    expect(editor.pendingFocusField).toBe('label');
     expect(editor.undo()).toBe(true);
     expect(editor.plan.locations).toEqual([]);
   });
@@ -668,6 +668,18 @@ describe('deleteAt (middle-click delete, no prior selection needed)', () => {
 });
 
 describe('field editing session', () => {
+  it('redraws a selected room by editing its line style and undoes atomically', () => {
+    const { project, roomId } = projectWithRoom();
+    const editor = new Editor(project);
+    editor.selection = ['room', roomId];
+    editor.focusField();
+    editor.applyField({ id: '', name: '', description: '', style: 'double' });
+    editor.blurField();
+    expect(editor.plan.getRoom(roomId).style).toBe('double');
+    expect(editor.undo()).toBe(true);
+    expect(editor.plan.getRoom(roomId).style).toBe('single');
+  });
+
   it('focusField pushes exactly one undo entry across many applyField calls', () => {
     const { project, roomId } = projectWithRoom();
     const editor = new Editor(project);
@@ -1242,6 +1254,15 @@ describe('declarative field spec', () => {
       { name: 'id', control: 'input' },
       { name: 'name', control: 'textarea' },
       { name: 'description', control: 'textarea' },
+      {
+        name: 'style',
+        label: 'Line style',
+        control: 'select',
+        options: [
+          { value: 'single', label: 'Single line' },
+          { value: 'double', label: 'Double line' },
+        ],
+      },
     ]);
     expect(fieldSpecFor('note').fields).toEqual([{ name: 'text', control: 'textarea' }]);
   });

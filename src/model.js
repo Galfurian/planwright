@@ -90,9 +90,9 @@ export class Room extends RectBounds {
     this.label = label;
     this.description = description;
     // 'single' or 'double' — which Unicode box-drawing weight render.js
-    // uses for this room's walls. Chosen at draw time (editor.js's
-    // drawStyle) and fixed thereafter; adjacent rooms/segments of
-    // different styles produce a mixed-weight junction character where
+    // uses for this room's walls. New rooms start single-line and the
+    // selected-room panel can change this afterward; adjacent rooms/segments
+    // of different styles produce a mixed-weight junction character where
     // their walls meet (see render.js's charForMasks).
     this.style = style;
   }
@@ -595,6 +595,14 @@ export class FloorPlan {
     const room = this.getRoom(roomId);
     if (room !== null) {
       room.description = description;
+      this._touch();
+    }
+  }
+
+  setRoomStyle(roomId, style) {
+    const room = this.getRoom(roomId);
+    if (room !== null && (style === 'single' || style === 'double')) {
+      room.style = style;
       this._touch();
     }
   }

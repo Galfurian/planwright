@@ -40,7 +40,7 @@ export const MODES = [
 export const DEFAULT_PAINT_CHAR = '#';
 export const DEFAULT_DRAW_STYLE = 'single';
 export const DEFAULT_LOCATION_SYMBOL = '@';
-export const DEFAULT_LOCATION_LABEL = 'LOCATION';
+export const DEFAULT_LOCATION_LABEL = '';
 export const DEFAULT_LOCATION_LABEL_POSITION = 'above';
 export const LOCATION_SYMBOLS = [
   { char: '@', title: 'Location' },
@@ -56,7 +56,8 @@ export const LOCATION_SYMBOLS = [
   { char: '$', title: 'Market or trade post' },
   { char: '%', title: 'Ruins' },
   { char: '&', title: 'Special site' },
-  { char: '~', title: 'Harbor or coastal site' },
+  { char: '~', title: 'Stream or river' },
+  { char: 'H', title: 'Harbor or coastal site' },
   { char: '=', title: 'Bridge or crossing' },
   { char: '>', title: 'Entrance or passage' },
 ];
@@ -90,16 +91,26 @@ const FIELD_SPECS = {
       { name: 'id', control: 'input' },
       { name: 'name', control: 'textarea' },
       { name: 'description', control: 'textarea' },
+      {
+        name: 'style',
+        label: 'Line style',
+        control: 'select',
+        options: [
+          { value: 'single', label: 'Single line' },
+          { value: 'double', label: 'Double line' },
+        ],
+      },
     ],
     load(plan, objId) {
       const room = plan.getRoom(objId);
       if (room === null) return null;
       const [ident, name] = splitLabel(room.label);
-      return { id: ident, name, description: room.description };
+      return { id: ident, name, description: room.description, style: room.style };
     },
     apply(plan, objId, values) {
       plan.setRoomLabel(objId, joinLabel(values.id, values.name));
       plan.setRoomDescription(objId, values.description);
+      plan.setRoomStyle(objId, values.style);
     },
   },
   note: {
@@ -118,6 +129,7 @@ const FIELD_SPECS = {
       { name: 'description', control: 'textarea' },
       {
         name: 'symbol',
+        label: 'Marker symbol',
         control: 'select',
         options: LOCATION_SYMBOLS.map(({ char, title }) => ({
           value: char,
@@ -126,6 +138,7 @@ const FIELD_SPECS = {
       },
       {
         name: 'labelPosition',
+        label: 'Label position',
         control: 'select',
         options: [
           { value: 'above', label: 'Above marker' },
@@ -182,9 +195,6 @@ export class Editor {
     this.pendingFocusField = null;
     this.paintChar = DEFAULT_PAINT_CHAR;
     this.drawStyle = DEFAULT_DRAW_STYLE;
-    this.locationSymbol = DEFAULT_LOCATION_SYMBOL;
-    this.locationLabel = DEFAULT_LOCATION_LABEL;
-    this.locationLabelPosition = DEFAULT_LOCATION_LABEL_POSITION;
   }
 
   /** Replace the entire session in place — used by document-controller.js's
@@ -235,26 +245,11 @@ export class Editor {
     this.paintChar = char;
   }
 
-  /** The wall weight the next drawn Room/Wall uses — 'single' or 'double',
-   * shared between MODE_ROOM and MODE_WALL (one picker in the sidebar,
-   * per the user's own framing: "same tool, still ROOM/WALL, just drawn
-   * with a different line weight"). Read by _finishDrawRoom/
-   * _finishDrawWall; already-drawn objects keep whatever style they were
-   * created with. */
+  /** The wall weight the next standalone Wall uses. Rooms are always
+   * created single-line and expose their own editable style field once
+   * selected. */
   setDrawStyle(style) {
     this.drawStyle = style;
-  }
-
-  setLocationSymbol(symbol) {
-    if (LOCATION_SYMBOLS.some((entry) => entry.char === symbol)) this.locationSymbol = symbol;
-  }
-
-  setLocationLabel(label) {
-    this.locationLabel = label;
-  }
-
-  setLocationLabelPosition(position) {
-    if (position === 'above' || position === 'below') this.locationLabelPosition = position;
   }
 
   // ---------------------------------------------------------- undo/redo
@@ -547,8 +542,9 @@ export class Editor {
       return;
     }
     this._pushUndo();
-    const room = this.plan.addRoom(x1, y1, x2 - x1 + 1, y2 - y1 + 1, '', this.drawStyle);
+    const room = this.plan.addRoom(x1, y1, x2 - x1 + 1, y2 - y1 + 1, '', DEFAULT_DRAW_STYLE);
     this.selection = ['room', room.id];
+    this.pendingFocusField = 'name';
   }
 
   _finishDrawWall(start, end) {
@@ -593,12 +589,13 @@ export class Editor {
       location = this.plan.addLocation(
         x,
         y,
-        this.locationLabel,
-        this.locationSymbol,
-        this.locationLabelPosition,
+        DEFAULT_LOCATION_LABEL,
+        DEFAULT_LOCATION_SYMBOL,
+        DEFAULT_LOCATION_LABEL_POSITION,
       );
     }
     this.selection = ['location', location.id];
+    this.pendingFocusField = 'label';
   }
 
   /** Pointer-down in Transition mode: an existing transition under the

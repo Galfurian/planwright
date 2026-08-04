@@ -90,34 +90,33 @@ Doors (`D`) can be toggled on a room wall or a standalone wall segment
 
 Middle-click deletes in every mode, not just Select: whatever's under the
 cursor goes, in the same order render.js draws on top — a painted glyph
-first, then a door, then the topmost room/wall/note/transition — with no
-prior selection required.
+first, then a location, a door, and finally the topmost remaining object —
+with no prior selection required.
 
-Room (`B`) and Wall (`W`) can each draw in a single or double line
-weight: the sidebar shows a "Line style" picker (Single/Double) while
-either mode is active, shared between the two, defaulting to Single.
-Already-drawn rooms/walls keep whatever style they were created with.
-Where a single-style and a double-style wall meet, the junction renders
-with the matching Unicode mixed-weight character (e.g. `╞`, `╒`)
+New rooms (`B`) start with single-line walls and immediately show their
+ordinary object panel after drawing; its "Line style" dropdown can redraw
+the selected room with single or double lines. Wall mode (`W`) retains a
+small line-style panel for choosing how the next standalone segment is
+drawn. Where a single-style and a double-style wall meet, the junction
+renders with the matching Unicode mixed-weight character (e.g. `╞`, `╒`)
 automatically, the same way two single-style walls already merge into a
 plain `├` or `┬`.
 
 ## Locations
 
-The **Location** tool (`L`, or the `@` toolbar button) places a first-class
-regional-map marker. Its sidebar lets you enter the next location's label,
-choose an ASCII symbol (`@`, `*`, `+`, `x`, `o`, `O`, `#`, `^`, `!`, `?`,
-`$`, `%`, `&`, `~`, `=`, or `>`), and put the label above or below the
-marker. The label is centered automatically.
+The **Location** tool (`L`, or the `@` toolbar button) places a default `@`
+marker and immediately shows its ordinary object panel. From there, edit
+its label and description, choose an ASCII symbol (`@`, `*`, `+`, `x`, `o`,
+`O`, `#`, `^`, `!`, `?`, `$`, `%`, `&`, `~`, `H`, `=`, or `>`), and put the
+label above or below the marker. The label is centered automatically.
 
 A location's marker and label select, move, delete, undo, save, and export as
-one object. Switch to Select mode to edit an existing location's label,
-description, symbol, or label position in the info panel. Label fields for
-rooms, transitions, and locations accept forced line breaks with Enter (or
-Shift+Enter); each line is centered within its object. Locations render
-above ordinary map structure; an intentional Brush stamp remains the topmost
-layer. Markdown exports also collect them under `## Locations`, with one
-named subsection and description per marker.
+one object. Its same object panel remains available in Location mode and
+Select mode. Label fields for rooms, transitions, and locations accept forced
+line breaks with Enter (or Shift+Enter); each line is centered within its
+object. Locations render above ordinary map structure; an intentional Brush
+stamp remains the topmost layer. Markdown exports also collect them under
+`## Locations`, with one named subsection and description per marker.
 
 ## Maps and transitions
 
