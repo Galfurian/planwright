@@ -420,6 +420,116 @@ describe('copy/paste', () => {
     expect(plan.copyObjects([])).toEqual([]);
     expect(plan.pasteObjects([], 0, 0)).toEqual([]);
   });
+
+  it('copies and pastes a note', () => {
+    const [plan] = buildPlan();
+    const note = plan.addNote(1, 15, 'hello\nworld');
+    const payload = plan.copyObjects([['note', note.id]]);
+    const created = plan.pasteObjects(payload, 20, 0);
+    const pasted = plan.getObject(...created[0]);
+    expect(pasted.text).toBe('hello\nworld');
+    expect([pasted.x, pasted.y]).toEqual([20, 0]);
+  });
+
+  it('copies and pastes a transition', () => {
+    const [plan] = buildPlan();
+    const spot = plan.addTransition(2, 15, 3, 2, 'garden', 'side door');
+    const payload = plan.copyObjects([['transition', spot.id]]);
+    const created = plan.pasteObjects(payload, 20, 0);
+    const pasted = plan.getObject(...created[0]);
+    expect([pasted.x, pasted.y, pasted.w, pasted.h]).toEqual([20, 0, 3, 2]);
+    expect(pasted.target).toBe('garden');
+    expect(pasted.label).toBe('side door');
+  });
+
+  it('copies and pastes a location', () => {
+    const [plan] = buildPlan();
+    const loc = plan.addLocation(3, 15, 'Shrine', '@', 'below', 'An old shrine.');
+    const payload = plan.copyObjects([['location', loc.id]]);
+    const created = plan.pasteObjects(payload, 20, 0);
+    const pasted = plan.getObject(...created[0]);
+    expect([pasted.x, pasted.y]).toEqual([20, 0]);
+    expect(pasted.label).toBe('Shrine');
+    expect(pasted.symbol).toBe('@');
+    expect(pasted.labelPosition).toBe('below');
+    expect(pasted.description).toBe('An old shrine.');
+  });
+
+  it('accepts an explicit origin instead of self-computing one', () => {
+    const [plan, a] = buildPlan();
+    const room = plan.getRoom(a.id); // at (2, 2) per buildPlan()
+    const payload = plan.copyObjects([['room', room.id]], { x: 0, y: 0 });
+    expect([payload[0].x, payload[0].y]).toEqual([2, 2]); // relative to (0,0), not its own min
+  });
+});
+
+describe('copySelection/pasteSelection (objects + paint, one shared origin)', () => {
+  it('copies a room and nearby paint together, normalized to one origin', () => {
+    const plan = new FloorPlan({ cols: 40, rows: 20 });
+    const room = plan.addRoom(5, 5, 4, 4);
+    plan.setPaint(10, 6, '~'); // 5 cells right of the room's own left edge
+    const payload = plan.copySelection({
+      objects: [['room', room.id]],
+      doors: [],
+      paint: ['10,6'],
+    });
+    expect(payload.objects[0].x).toBe(0); // room is the leftmost/topmost thing
+    expect(payload.objects[0].y).toBe(0);
+    expect(payload.paint).toEqual([{ x: 5, y: 1, char: '~' }]);
+  });
+
+  it('normalizes against the leftmost/topmost point across BOTH objects and paint, not just objects', () => {
+    const plan = new FloorPlan({ cols: 40, rows: 20 });
+    const room = plan.addRoom(5, 5, 4, 4);
+    plan.setPaint(1, 1, '~'); // above-and-left of the room — becomes the new origin
+    const payload = plan.copySelection({
+      objects: [['room', room.id]],
+      doors: [],
+      paint: ['1,1'],
+    });
+    expect(payload.paint).toEqual([{ x: 0, y: 0, char: '~' }]);
+    expect(payload.objects[0].x).toBe(4); // room.x(5) - origin.x(1)
+    expect(payload.objects[0].y).toBe(4);
+  });
+
+  it('ignores the doors field entirely — never present in the payload', () => {
+    const plan = new FloorPlan({ cols: 40, rows: 20 });
+    const room = plan.addRoom(5, 5, 4, 4);
+    plan.toggleDoor(5, 6);
+    const payload = plan.copySelection({ objects: [['room', room.id]], doors: ['5,6'], paint: [] });
+    expect(payload.objects[0].doors.length).toBe(1); // still rides along with its room, as before
+    expect(payload).not.toHaveProperty('doors');
+  });
+
+  it('round-trips through pasteSelection at a new position', () => {
+    const plan = new FloorPlan({ cols: 40, rows: 20 });
+    const room = plan.addRoom(0, 0, 4, 4, 'Hall');
+    plan.setPaint(4, 1, '~');
+    const payload = plan.copySelection({
+      objects: [['room', room.id]],
+      doors: [],
+      paint: ['4,1'],
+    });
+    const result = plan.pasteSelection(payload, 10, 10);
+    expect(result.objects.length).toBe(1);
+    const pastedRoom = plan.getObject(...result.objects[0]);
+    expect([pastedRoom.x, pastedRoom.y]).toEqual([10, 10]);
+    expect(pastedRoom.label).toBe('Hall');
+    expect(result.paint).toEqual(['14,11']);
+    expect(plan.paintAt(14, 11)).toBe('~');
+  });
+
+  it('returns empty results for an empty selection', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 10 });
+    expect(plan.copySelection({ objects: [], doors: [], paint: [] })).toEqual({
+      objects: [],
+      paint: [],
+    });
+    expect(plan.pasteSelection({ objects: [], paint: [] }, 0, 0)).toEqual({
+      objects: [],
+      paint: [],
+    });
+  });
 });
 
 describe('segments and notes', () => {

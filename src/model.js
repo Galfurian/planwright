@@ -607,19 +607,24 @@ export class FloorPlan {
     }
   }
 
-  /** Clipboard payload for a group of rooms/segments/zones: plain data,
-   * positions relative to the group's top-left corner, attached doors
-   * included for rooms. Usable on any map. */
-  copyObjects(targets) {
+  /** Clipboard payload for a group of rooms/segments/zones/notes/
+   * transitions/locations: plain data, positions relative to `origin`
+   * (or the group's own top-left corner, if `origin` is omitted),
+   * attached doors included for rooms/segments. Usable on any map.
+   * `origin`, when given, lets a caller (copySelection, below) place
+   * this payload on the *same* shared origin as a parallel paint-cell
+   * array it's normalizing alongside — self-computing a origin here
+   * would normalize object positions and paint positions against two
+   * different mins, misaligning them on paste. */
+  copyObjects(targets, origin = null) {
     const objects = [];
     for (const [kind, objId] of targets) {
-      if (kind !== 'room' && kind !== 'segment' && kind !== 'zone') continue;
       const obj = this.getObject(kind, objId);
       if (obj !== null) objects.push([kind, obj]);
     }
     if (objects.length === 0) return [];
-    const minX = Math.min(...objects.map(([, obj]) => obj.x));
-    const minY = Math.min(...objects.map(([, obj]) => obj.y));
+    const minX = origin !== null ? origin.x : Math.min(...objects.map(([, obj]) => obj.x));
+    const minY = origin !== null ? origin.y : Math.min(...objects.map(([, obj]) => obj.y));
     const payload = [];
     for (const [kind, obj] of objects) {
       if (kind === 'room') {
@@ -648,7 +653,7 @@ export class FloorPlan {
             .filter((door) => door.segment_id === obj.id)
             .map((door) => ({ offset: door.offset })),
         });
-      } else {
+      } else if (kind === 'zone') {
         payload.push({
           kind: 'zone',
           x: obj.x - minX,
@@ -657,6 +662,28 @@ export class FloorPlan {
           h: obj.h,
           name: obj.name,
           description: obj.description,
+        });
+      } else if (kind === 'note') {
+        payload.push({ kind: 'note', x: obj.x - minX, y: obj.y - minY, text: obj.text });
+      } else if (kind === 'transition') {
+        payload.push({
+          kind: 'transition',
+          x: obj.x - minX,
+          y: obj.y - minY,
+          w: obj.w,
+          h: obj.h,
+          target: obj.target,
+          label: obj.label,
+        });
+      } else if (kind === 'location') {
+        payload.push({
+          kind: 'location',
+          x: obj.x - minX,
+          y: obj.y - minY,
+          label: obj.label,
+          description: obj.description,
+          symbol: obj.symbol,
+          labelPosition: obj.labelPosition,
         });
       }
     }
@@ -694,6 +721,29 @@ export class FloorPlan {
           this.doors.push(new Door({ segment_id: segment.id, offset: door.offset }));
         }
         created.push(['segment', segment.id]);
+      } else if (entry.kind === 'note') {
+        const note = this.addNote(x + entry.x, y + entry.y, entry.text ?? '');
+        created.push(['note', note.id]);
+      } else if (entry.kind === 'transition') {
+        const spot = this.addTransition(
+          x + entry.x,
+          y + entry.y,
+          entry.w,
+          entry.h,
+          entry.target ?? '',
+          entry.label ?? '',
+        );
+        created.push(['transition', spot.id]);
+      } else if (entry.kind === 'location') {
+        const location = this.addLocation(
+          x + entry.x,
+          y + entry.y,
+          entry.label ?? '',
+          entry.symbol ?? '@',
+          entry.labelPosition ?? 'above',
+          entry.description ?? '',
+        );
+        created.push(['location', location.id]);
       } else {
         const zone = this.addZone(x + entry.x, y + entry.y, entry.w, entry.h, entry.name ?? '');
         zone.description = entry.description ?? '';
@@ -701,6 +751,79 @@ export class FloorPlan {
       }
     }
     return created;
+  }
+
+  /**
+   * High-level copy for the clipboard, normalizing both objects and paint
+   * against the single top-left-most point of the entire selection.
+   * `selection` is `{ objects: [[kind, id], ...], paint: ["x,y", ...] }`.
+   * Returns `{ objects: payload, paint: [{x, y, char}, ...] }`
+   */
+  copySelection(selection) {
+    const objectTargets = selection.objects || [];
+    const paintCoords = selection.paint || [];
+
+    // 1. Gather all actual object instances to find their bounding box
+    const objects = [];
+    for (const [kind, objId] of objectTargets) {
+      const obj = this.getObject(kind, objId);
+      if (obj !== null) objects.push([kind, obj]);
+    }
+
+    // 2. Find the global minimum X and Y across BOTH objects and paint
+    let minX = Infinity;
+    let minY = Infinity;
+    for (const [, obj] of objects) {
+      minX = Math.min(minX, obj.x ?? obj.x1);
+      minY = Math.min(minY, obj.y ?? obj.y1);
+    }
+    for (const p of paintCoords) {
+      const [x, y] = p.split(',').map(Number);
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+    }
+
+    if (minX === Infinity) {
+      // Nothing valid selected
+      return { objects: [], paint: [] };
+    }
+
+    // 3. Delegate to copyObjects for the objects part, passing the shared min
+    const origin = { x: minX, y: minY };
+    const objectsPayload = this.copyObjects(objectTargets, origin);
+
+    // 4. Normalize paint
+    const paintPayload = [];
+    for (const p of paintCoords) {
+      const [x, y] = p.split(',').map(Number);
+      const char = this.paintAt(x, y);
+      if (char) {
+        paintPayload.push({ x: x - minX, y: y - minY, char });
+      }
+    }
+
+    return { objects: objectsPayload, paint: paintPayload };
+  }
+
+  /**
+   * High-level paste for the clipboard.
+   * `payload` is `{ objects: [...], paint: [...] }`.
+   * `x, y` is the top-left origin to paste at.
+   * Returns `{ objects: [[kind, id], ...], paint: ["x,y", ...] }`
+   * representing what was just created, so the Editor can select it.
+   */
+  pasteSelection(payload, x, y) {
+    const createdObjects = this.pasteObjects(payload.objects || [], x, y);
+
+    const createdPaint = [];
+    for (const p of payload.paint || []) {
+      const px = x + p.x;
+      const py = y + p.y;
+      this.setPaint(px, py, p.char);
+      createdPaint.push(`${px},${py}`);
+    }
+
+    return { objects: createdObjects, paint: createdPaint };
   }
 
   deleteRoom(roomId) {
