@@ -806,6 +806,7 @@ function buildMultiSelectFilterPanel() {
   actions.className = 'multiselect-filter-actions';
   const selectAllBtn = document.createElement('button');
   selectAllBtn.type = 'button';
+  selectAllBtn.className = 'sidebar-btn';
   selectAllBtn.textContent = 'Select All';
   selectAllBtn.addEventListener('click', () => {
     for (const [kind] of MULTISELECT_FILTER_CATEGORIES) editor.setMultiSelectFilter(kind, true);
@@ -813,6 +814,7 @@ function buildMultiSelectFilterPanel() {
   });
   const selectNoneBtn = document.createElement('button');
   selectNoneBtn.type = 'button';
+  selectNoneBtn.className = 'sidebar-btn';
   selectNoneBtn.textContent = 'Select None';
   selectNoneBtn.addEventListener('click', () => {
     for (const [kind] of MULTISELECT_FILTER_CATEGORIES) editor.setMultiSelectFilter(kind, false);
@@ -1056,6 +1058,7 @@ function buildTransitionExtras() {
   }
   const goToButton = document.createElement('button');
   goToButton.type = 'button';
+  goToButton.className = 'sidebar-btn';
   goToButton.textContent = 'Go to map';
   goToButton.disabled = status.status !== 'ok';
   goToButton.addEventListener('click', () => {

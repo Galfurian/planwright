@@ -292,13 +292,43 @@ body.resizing-sidebar {
   margin-bottom: 8px;
 }
 
-.multiselect-filter-row {
+/* Scoped as `#info-panel label.multiselect-filter-row`, not just
+   `.multiselect-filter-row`: this row IS a <label> (native click-to-
+   toggle association with its checkbox), and #info-panel's own generic
+   `label` rule above — display:block, uppercase, 11px, margined for
+   stacking a field's label over its input — outranks a bare class on
+   specificity alone (id+type beats class), silently winning `display`
+   and leaving `align-items: center` with no flex box to apply to. That
+   was the actual cause of the checkbox looking uncentered: this label
+   was never a flex container to begin with. Matching #info-panel
+   label's own specificity (id+type+class) is what lets this override
+   take effect. */
+#info-panel label.multiselect-filter-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 0;
+  gap: 8px;
+  padding: 4px 0;
+  margin: 0;
   color: var(--text2);
   font-size: 13px;
+  text-transform: none;
+  letter-spacing: normal;
+  cursor: pointer;
+}
+
+/* Same specificity problem as the label above: #info-panel's generic
+   `input` rule (width:100%, a bordered/padded text-input look) would
+   otherwise stretch this into a giant invisible box behind the native
+   checkbox glyph. `all: revert` drops back to the browser's own
+   checkbox rendering before applying just the handful of properties
+   actually wanted here. */
+#info-panel input[type='checkbox'] {
+  all: revert;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -573,7 +603,16 @@ dialog#grid-settings-dialog input[type='number'] {
   margin-top: 16px;
 }
 
-.modal-actions button {
+/* .sidebar-btn is the same look, applied outside a dialog's own
+   .modal-actions row — the info panel's "Select All"/"Select None"
+   and "Go to map" buttons, which previously rendered as bare
+   unstyled native buttons since #info-panel has no generic `button`
+   rule of its own (and one isn't added here on purpose — it would
+   also catch .paint-symbol-btn/.mode-btn's own square icon buttons
+   and override their sizing via the same specificity trap the
+   checkbox/label rules above just got fixed for). */
+.modal-actions button,
+.sidebar-btn {
   background: var(--surface);
   border: 1px solid var(--border2);
   color: var(--text2);
@@ -586,9 +625,15 @@ dialog#grid-settings-dialog input[type='number'] {
   border-radius: 2px;
 }
 
-.modal-actions button:hover {
+.modal-actions button:hover,
+.sidebar-btn:hover {
   border-color: var(--accent);
   color: var(--text);
+}
+
+.sidebar-btn:disabled {
+  color: var(--text3);
+  cursor: not-allowed;
 }
 
 #scale-ruler {
