@@ -7,6 +7,7 @@
 
 import { renderAscii } from './render.js';
 import { splitLabel } from './model.js';
+import { formatMeasurementNumber, nearestLocationRows } from './measurements.js';
 
 function roomBullets(room) {
   if (!room.label && !room.description) return [];
@@ -26,13 +27,56 @@ function roomBullets(room) {
   return lines;
 }
 
-function appendLocationSections(lines, locations) {
+function locationName(location) {
+  return location.label.split('\n').filter(Boolean).join(' ').trim() || '(unnamed location)';
+}
+
+function tableCell(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+}
+
+function markerCode(symbol) {
+  const escaped = symbol.replace(/\|/g, '\\|');
+  if (escaped.includes('`')) return `\`\` ${escaped} \`\``;
+  return `\`${escaped}\``;
+}
+
+function nearestDistance(tiles, meters) {
+  const scaled = meters === null ? '' : ` (${formatMeasurementNumber(meters)} m)`;
+  return `${formatMeasurementNumber(tiles)} tiles${scaled}`;
+}
+
+function appendLocationSections(lines, plan, locations, metersPerCell) {
   if (!locations.length) return;
-  lines.push('', '## Locations');
+  lines.push(
+    '',
+    '## Locations',
+    '',
+    '*Coordinates identify zero-based cell centers. The origin `(0, 0)` is the top-left; ' +
+      'X increases right/east and Y increases down/south. Distances are straight-line estimates.*',
+    '',
+    '| Location | Marker | X | Y |',
+    '|---|:---:|---:|---:|',
+  );
   for (const location of locations) {
-    const name =
-      location.label.split('\n').filter(Boolean).join(' ').trim() || '(unnamed location)';
-    lines.push('', `### ${name}`);
+    lines.push(
+      `| ${tableCell(locationName(location))} | ${markerCode(location.symbol)} | ` +
+        `${location.x} | ${location.y} |`,
+    );
+  }
+
+  for (const location of locations) {
+    const name = locationName(location);
+    lines.push('', `### ${name}`, '', `- **Coordinates:** x=${location.x}, y=${location.y}`);
+    const nearest = nearestLocationRows(plan, location, metersPerCell, 5);
+    if (nearest.length === 0) {
+      lines.push('- **Nearest locations:** none');
+    } else {
+      lines.push('- **Nearest locations:**');
+      for (const row of nearest) {
+        lines.push(`  - ${row.name} — ${nearestDistance(row.tiles, row.meters)}`);
+      }
+    }
     const description = location.description.trim();
     if (description) lines.push('', ...description.split('\n'));
   }
@@ -67,7 +111,7 @@ export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
     for (const room of members) lines.push(...roomBullets(room));
   }
   const locations = [...plan.locations].sort((a, b) => a.y - b.y || a.x - b.x);
-  appendLocationSections(lines, locations);
+  appendLocationSections(lines, plan, locations, metersPerCell);
   return `${lines.join('\n')}\n`;
 }
 

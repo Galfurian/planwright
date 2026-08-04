@@ -122,9 +122,19 @@ describe('location sections', () => {
     plan.addLocation(4, 2, 'Northwatch', '^', 'below', 'An old signal tower.');
     const text = renderMarkdown(plan, 'Regional Map');
 
+    expect(text).toContain('| Location | Marker | X | Y |');
+    expect(text).toContain('| Northwatch | `^` | 4 | 2 |');
+    expect(text).toContain("| Ren's Home | `@` | 10 | 7 |");
     expect(text).toContain(
-      "## Locations\n\n### Northwatch\n\nAn old signal tower.\n\n### Ren's Home\n\n" +
-        'A warm cottage.\nVisitors welcome.\n',
+      '### Northwatch\n\n- **Coordinates:** x=4, y=2\n- **Nearest locations:**\n' +
+        "  - Ren's Home — 7.81 tiles\n\nAn old signal tower.",
+    );
+    expect(text).toContain(
+      "### Ren's Home\n\n- **Coordinates:** x=10, y=7\n- **Nearest locations:**\n" +
+        '  - Northwatch — 7.81 tiles\n\nA warm cottage.\nVisitors welcome.',
+    );
+    expect(text).toContain(
+      'Coordinates identify zero-based cell centers. The origin `(0, 0)` is the top-left',
     );
     expect(text.indexOf('### Northwatch')).toBeLessThan(text.indexOf("### Ren's Home"));
   });
@@ -134,9 +144,37 @@ describe('location sections', () => {
     expect(renderMarkdown(empty, 'Empty')).not.toContain('## Locations');
 
     empty.addLocation(2, 2, '', '@', 'above', 'Name unknown.');
-    expect(renderMarkdown(empty, 'Mapped')).toContain(
-      '## Locations\n\n### (unnamed location)\n\nName unknown.\n',
+    const text = renderMarkdown(empty, 'Mapped');
+    expect(text).toContain('| (unnamed location) | `@` | 2 | 2 |');
+    expect(text).toContain(
+      '### (unnamed location)\n\n- **Coordinates:** x=2, y=2\n' +
+        '- **Nearest locations:** none\n\nName unknown.\n',
     );
+  });
+
+  it('includes scaled nearest-five distances without emitting every pair', () => {
+    const plan = new FloorPlan({ cols: 40, rows: 20 });
+    plan.addLocation(10, 10, 'Center');
+    for (let offset = 1; offset <= 6; offset++) {
+      plan.addLocation(10 + offset, 10, `Place ${offset}`);
+    }
+    const text = renderMarkdown(plan, 'Scaled', { metersPerCell: 2 });
+    const centerStart = text.indexOf('### Center');
+    const nextSection = text.indexOf('### Place 1', centerStart);
+    const centerSection = text.slice(centerStart, nextSection);
+    expect(centerSection).toContain('  - Place 1 — 1 tiles (2 m)');
+    expect(centerSection).toContain('  - Place 5 — 5 tiles (10 m)');
+    expect(centerSection).not.toContain('Place 6');
+    expect(centerSection.match(/^ {2}- Place/gm)).toHaveLength(5);
+  });
+
+  it('escapes table separators in labels and marker symbols', () => {
+    const plan = new FloorPlan({ cols: 10, rows: 10 });
+    plan.addLocation(2, 2, 'Gate | West', '|');
+    plan.addLocation(5, 5, 'Backtick', '`');
+    const text = renderMarkdown(plan, 'Escaped');
+    expect(text).toContain('| Gate \\| West | `\\|` | 2 | 2 |');
+    expect(text).toContain('| Backtick | `` ` `` | 5 | 5 |');
   });
 });
 

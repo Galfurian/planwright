@@ -181,10 +181,13 @@ as a wall.
 **Export Markdown** writes a lore-style page — the map inside a fenced
 code block followed by room/zone sections and, when present, `## Locations`.
 Rooms use bullets with description sub-bullets; each location uses its own
-named subsection and prose description. Descriptions are edited in the info
-panel, saved in the project JSON, and never drawn on the map. An optional
-meters-per-cell scale (Grid Settings) can be included as a line under the
-map. **Export Markdown (All Maps)** (File menu) writes every map's page in
+named subsection and prose description. Location exports also include a compact
+coordinate index, the map's coordinate convention, and five precomputed nearest
+neighbors per marker. This lets an LLM estimate arbitrary straight-line
+distances without exporting every possible location pair. Descriptions are
+edited in the info panel, saved in the project JSON, and never drawn on the
+map. An optional meters-per-cell scale (Grid Settings) is included near the
+top. **Export Markdown (All Maps)** (File menu) writes every map's page in
 one action, into a chosen directory, instead of switching to each map and
 exporting individually.
 
