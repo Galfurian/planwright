@@ -121,6 +121,9 @@ describe('attachPointerEvents', () => {
       pointerUp: vi.fn(),
       pointerCancel: vi.fn(),
       deleteAt: vi.fn(),
+      updatePendingPaste: vi.fn(),
+      cancelPendingPaste: vi.fn(),
+      pendingPaste: null,
     };
   });
 
@@ -145,7 +148,7 @@ describe('attachPointerEvents', () => {
     const camera = { screenToCell: vi.fn() };
     attachPointerEvents(viewport, camera, editor, () => {});
     fireOnCell('pointerdown', 2, 3);
-    expect(editor.pointerDown).toHaveBeenCalledWith(2, 3);
+    expect(editor.pointerDown).toHaveBeenCalledWith(2, 3, { shiftKey: undefined });
     expect(viewport.setPointerCapture).toHaveBeenCalledWith(1);
     expect(camera.screenToCell).not.toHaveBeenCalled(); // initial hit-test uses the dataset, not the camera
   });
@@ -235,7 +238,7 @@ describe('attachPointerEvents', () => {
       const camera = { pan: vi.fn(), screenToCell: vi.fn() };
       attachPointerEvents(viewport, camera, editor, () => {}, { isPanModifierActive: () => false });
       fireOnCell('pointerdown', 2, 2);
-      expect(editor.pointerDown).toHaveBeenCalledWith(2, 2);
+      expect(editor.pointerDown).toHaveBeenCalledWith(2, 2, { shiftKey: undefined });
       expect(camera.pan).not.toHaveBeenCalled();
     });
 
@@ -313,6 +316,64 @@ describe('attachPointerEvents', () => {
       fireOnCell('pointerdown', 2, 2);
       fireOn(viewport, 'pointerup', { pointerId: 1, clientX: 45, clientY: 45 });
       expect(editor.deleteAt).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('paste-preview hover tracking and right-click cancel', () => {
+    it('a plain hover with no button held does nothing when no paste is pending (unchanged behavior)', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [3, 4]) };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      fireOn(viewport, 'pointermove', { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(editor.updatePendingPaste).not.toHaveBeenCalled();
+      expect(editor.pointerMove).not.toHaveBeenCalled();
+    });
+
+    it('a plain hover updates the pending paste anchor when one is pending, without starting any gesture', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [3, 4]) };
+      editor.pendingPaste = { payload: {}, anchor: null };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      fireOn(viewport, 'pointermove', { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(editor.updatePendingPaste).toHaveBeenCalledWith(3, 4);
+      expect(editor.pointerMove).not.toHaveBeenCalled();
+    });
+
+    it('calls onChange after updating a pending-paste hover', () => {
+      viewport.getBoundingClientRect = () => ({ left: 0, top: 0 });
+      const camera = { pan: vi.fn(), screenToCell: vi.fn(() => [0, 0]) };
+      editor.pendingPaste = { payload: {}, anchor: null };
+      const onChange = vi.fn();
+      attachPointerEvents(viewport, camera, editor, onChange);
+      fireOn(viewport, 'pointermove', { pointerId: 1, clientX: 5, clientY: 5 });
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('right-click cancels a pending paste and suppresses the native context menu', () => {
+      const camera = { pan: vi.fn(), screenToCell: vi.fn() };
+      editor.pendingPaste = { payload: {}, anchor: [1, 1] };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      const event = new Event('contextmenu', { bubbles: true, cancelable: true });
+      viewport.dispatchEvent(event);
+      expect(editor.cancelPendingPaste).toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(true);
+    });
+
+    it('right-click does nothing when no paste is pending — the native menu is left alone', () => {
+      const camera = { pan: vi.fn(), screenToCell: vi.fn() };
+      editor.pendingPaste = null;
+      attachPointerEvents(viewport, camera, editor, () => {});
+      const event = new Event('contextmenu', { bubbles: true, cancelable: true });
+      viewport.dispatchEvent(event);
+      expect(editor.cancelPendingPaste).not.toHaveBeenCalled();
+      expect(event.defaultPrevented).toBe(false);
+    });
+
+    it('a left-button pointerdown passes shiftKey through to editor.pointerDown', () => {
+      const camera = { screenToCell: vi.fn() };
+      attachPointerEvents(viewport, camera, editor, () => {});
+      fireOnCell('pointerdown', 2, 2, { shiftKey: true });
+      expect(editor.pointerDown).toHaveBeenCalledWith(2, 2, { shiftKey: true });
     });
   });
 });

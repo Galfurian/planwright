@@ -1844,3 +1844,156 @@ describe('MODE_MULTISELECT: selection gesture', () => {
     expect(editor.selection[0]).toBe('note');
   });
 });
+
+describe('clipboard and paste preview', () => {
+  function buildScene() {
+    const project = Project.new(30, 20, 'floor0');
+    const plan = project.activeMap;
+    const room = plan.addRoom(1, 1, 4, 4, 'Hall');
+    const editor = new Editor(project);
+    return { editor, plan, room };
+  }
+
+  it('copies the single Select-mode selection', () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    expect(editor.copySelectionToClipboard()).toBe(true);
+    expect(editor.clipboard.objects[0].label).toBe('Hall');
+  });
+
+  it('copies the whole multi-selection when non-empty', () => {
+    const { editor, plan } = buildScene();
+    plan.addRoom(10, 1, 4, 4, 'Side');
+    editor.setMode(MODE_MULTISELECT);
+    editor.pointerDown(0, 0);
+    editor.pointerMove(15, 6);
+    editor.pointerUp(15, 6);
+    expect(editor.copySelectionToClipboard()).toBe(true);
+    expect(editor.clipboard.objects.length).toBe(2);
+  });
+
+  it('does nothing with no selection at all', () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    expect(editor.copySelectionToClipboard()).toBe(false);
+    expect(editor.clipboard).toBeNull();
+  });
+
+  it('startPendingPaste fails with an empty/no clipboard', () => {
+    const { editor } = buildScene();
+    expect(editor.startPendingPaste()).toBe(false);
+  });
+
+  it('a full copy -> paste round trip creates a new room and selects it', () => {
+    const { editor, room } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    expect(editor.startPendingPaste()).toBe(true);
+    expect(editor.pendingPaste.anchor).toBeNull();
+    editor.updatePendingPaste(10, 10);
+    expect(editor.pendingPaste.anchor).toEqual([10, 10]);
+    editor.pointerDown(10, 10); // commits it — button state is irrelevant to the editor layer
+    expect(editor.pendingPaste).toBeNull();
+    const pastedRooms = editor.plan.rooms.filter((r) => r.id !== room.id);
+    expect(pastedRooms.length).toBe(1);
+    expect([pastedRooms[0].x, pastedRooms[0].y]).toEqual([10, 10]);
+    expect(editor.selection).toEqual(['room', pastedRooms[0].id]);
+  });
+
+  it('committing a batch paste sets multiSelection instead of a single selection', () => {
+    const { editor, plan } = buildScene();
+    plan.addRoom(10, 1, 4, 4, 'Side');
+    editor.setMode(MODE_MULTISELECT);
+    editor.pointerDown(0, 0);
+    editor.pointerMove(15, 6);
+    editor.pointerUp(15, 6);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    editor.pointerDown(20, 10);
+    expect(editor.selection).toBeNull();
+    expect(editor.multiSelection.objects.length).toBe(2);
+  });
+
+  it('the paste commit is a single undo step', () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    const roomCountBefore = editor.plan.rooms.length;
+    editor.pointerDown(10, 10);
+    expect(editor.plan.rooms.length).toBe(roomCountBefore + 1);
+    expect(editor.undo()).toBe(true);
+    expect(editor.plan.rooms.length).toBe(roomCountBefore);
+  });
+
+  it('cancelPendingPaste discards it without mutating the model', () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    editor.cancelPendingPaste();
+    expect(editor.pendingPaste).toBeNull();
+    expect(editor.plan.rooms.length).toBe(1);
+  });
+
+  it('switching mode cancels a pending paste', () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    editor.setMode(MODE_ROOM);
+    expect(editor.pendingPaste).toBeNull();
+  });
+
+  it('switching maps cancels a pending paste', () => {
+    const { editor } = buildScene();
+    editor.project.addMap('b', 10, 10);
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    editor.switchMap('b');
+    expect(editor.pendingPaste).toBeNull();
+  });
+
+  it("a click while a paste is pending commits it instead of the current mode's own click behavior", () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    editor.setMode(MODE_ROOM); // cancels the paste too, per the test above — re-arm it
+    editor.startPendingPaste();
+    const roomCountBefore = editor.plan.rooms.length;
+    editor.pointerDown(15, 2); // MODE_ROOM would otherwise start a draw-room drag here
+    expect(editor.drag).toBeNull();
+    expect(editor.plan.rooms.length).toBe(roomCountBefore + 1);
+  });
+
+  it('previewCells() is empty before the first updatePendingPaste, then follows the anchor', () => {
+    const { editor } = buildScene();
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.pointerUp(2, 2);
+    editor.copySelectionToClipboard();
+    editor.startPendingPaste();
+    expect(editor.previewCells().size).toBe(0);
+    editor.updatePendingPaste(10, 10);
+    const cells = editor.previewCells();
+    for (let y = 10; y <= 13; y++) {
+      for (let x = 10; x <= 13; x++) expect(cells.has(`${x},${y}`)).toBe(true);
+    }
+  });
+});

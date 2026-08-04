@@ -206,11 +206,19 @@ export function attachPointerEvents(
     if (cellEl === null || cellEl === undefined) return;
     active = { kind: 'edit', pointerId: event.pointerId };
     viewport.setPointerCapture(event.pointerId);
-    editor.pointerDown(Number(cellEl.dataset.x), Number(cellEl.dataset.y));
+    editor.pointerDown(Number(cellEl.dataset.x), Number(cellEl.dataset.y), {
+      shiftKey: event.shiftKey,
+    });
     onChange();
   });
 
   viewport.addEventListener('pointermove', (event) => {
+    if (active === null && editor.pendingPaste !== null) {
+      const [x, y] = cellFromClient(event.clientX, event.clientY);
+      editor.updatePendingPaste(x, y);
+      onChange();
+      return;
+    }
     if (active === null || event.pointerId !== active.pointerId) return;
     if (active.kind === 'pan') {
       if (!active.dragged) {
@@ -256,4 +264,11 @@ export function attachPointerEvents(
   }
   viewport.addEventListener('pointercancel', cancelActive);
   viewport.addEventListener('lostpointercapture', cancelActive);
+
+  viewport.addEventListener('contextmenu', (event) => {
+    if (editor.pendingPaste === null) return;
+    event.preventDefault();
+    editor.cancelPendingPaste();
+    onChange();
+  });
 }

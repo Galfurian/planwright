@@ -88,6 +88,38 @@ function dedupeKeys(keys) {
   return Array.from(new Set(keys));
 }
 
+/** The cells a pending-paste "shadow" highlights, offset to (anchorX,
+ * anchorY) — a live preview shown before the paste is actually
+ * committed, so it deliberately trades a little precision for
+ * simplicity: room/segment/zone/transition entries highlight their
+ * real w×h/x1..x2,y1..y2 footprint, but note/location entries (whose
+ * true extent depends on wrapped text or a variable-position label)
+ * are approximated as a single anchor cell. The *committed* paste
+ * (pasteSelection, in model.js) always creates the real, fully correct
+ * object regardless of this approximation — only the live highlight
+ * shown before that click is simplified. */
+function pastePreviewCells(payload, anchorX, anchorY) {
+  const cells = new Set();
+  for (const entry of payload.objects) {
+    const [x1, y1, x2, y2] = entryPasteBounds(entry);
+    for (let y = y1; y <= y2; y++) {
+      for (let x = x1; x <= x2; x++) cells.add(`${anchorX + x},${anchorY + y}`);
+    }
+  }
+  for (const paintEntry of payload.paint) {
+    cells.add(`${anchorX + paintEntry.x},${anchorY + paintEntry.y}`);
+  }
+  return cells;
+}
+
+function entryPasteBounds(entry) {
+  if (entry.kind === 'segment') return [entry.x, entry.y, entry.x2, entry.y2];
+  if (entry.kind === 'room' || entry.kind === 'zone' || entry.kind === 'transition') {
+    return [entry.x, entry.y, entry.x + entry.w - 1, entry.y + entry.h - 1];
+  }
+  return [entry.x, entry.y, entry.x, entry.y];
+}
+
 const FIELD_SPECS = {
   room: {
     fields: [
@@ -206,6 +238,8 @@ export class Editor {
       paint: true,
     };
     this.multiSelection = { objects: [], doors: [], paint: [] };
+    this.clipboard = null;
+    this.pendingPaste = null;
   }
 
   /** Replace the entire session in place — used by document-controller.js's
@@ -222,6 +256,7 @@ export class Editor {
     this.selection = null;
     this.drag = null;
     this.multiSelection = { objects: [], doors: [], paint: [] };
+    this.pendingPaste = null;
     this.measurement = null;
     this._fieldSessionOpen = false;
     this._fieldSnapshot = null;
@@ -247,6 +282,7 @@ export class Editor {
     }
     this._cancelActiveDrag();
     this.measurement = null;
+    this.pendingPaste = null;
     this.mode = mode;
   }
 
@@ -390,6 +426,57 @@ export class Editor {
     return true;
   }
 
+  /** Copies whichever selection is currently active — the multi-
+   * selection if non-empty, otherwise the single Select-mode selection
+   * — to `this.clipboard`. Same "non-empty multi-selection wins" rule
+   * as selectionCells()/deleteSelection(), so Ctrl+C always copies
+   * exactly what's highlighted. */
+  copySelectionToClipboard() {
+    if (!this._multiSelectionIsEmpty()) {
+      this.clipboard = this.plan.copySelection(this.multiSelection);
+      return true;
+    }
+    if (this.selection !== null) {
+      this.clipboard = this.plan.copySelection({
+        objects: [this.selection],
+        doors: [],
+        paint: [],
+      });
+      return true;
+    }
+    return false;
+  }
+
+  /** Arms a mouse-following paste preview from the current clipboard.
+   * `anchor` starts null (no preview cell known yet) until the first
+   * updatePendingPaste() call — grid.js supplies that from the next
+   * pointermove, which in real use follows within a pixel or two of
+   * the Ctrl+V keypress itself. */
+  startPendingPaste() {
+    if (this.clipboard === null) return false;
+    if (this.clipboard.objects.length === 0 && this.clipboard.paint.length === 0) return false;
+    this.pendingPaste = { payload: this.clipboard, anchor: null };
+    return true;
+  }
+
+  updatePendingPaste(x, y) {
+    if (this.pendingPaste === null) return;
+    this.pendingPaste.anchor = [x, y];
+  }
+
+  cancelPendingPaste() {
+    this.pendingPaste = null;
+  }
+
+  _commitPendingPaste(x, y) {
+    this._pushUndo();
+    const created = this.plan.pasteSelection(this.pendingPaste.payload, x, y);
+    this.pendingPaste = null;
+    this.multiSelection = { objects: created.objects, doors: [], paint: created.paint };
+    this.selection =
+      created.objects.length === 1 && created.paint.length === 0 ? created.objects[0] : null;
+  }
+
   /** Delete whatever's at (x, y) with no prior selection needed — the
    * middle-click-delete gesture (grid.js). Checked in the same order
    * renderGrid() draws on top: a painted glyph is the topmost layer, so
@@ -443,6 +530,10 @@ export class Editor {
   pointerDown(x, y, { shiftKey = false } = {}) {
     this.lastOutcome = '';
     if (this._fieldSessionOpen) this.blurField();
+    if (this.pendingPaste !== null) {
+      this._commitPendingPaste(x, y);
+      return;
+    }
     if (this.mode === MODE_SELECT) return this._selectDown(x, y);
     if (this.mode === MODE_ROOM) {
       this.drag = { kind: 'draw-room', start: [x, y], current: [x, y] };
@@ -906,6 +997,7 @@ export class Editor {
   pauseInteraction() {
     this._cancelActiveDrag();
     this.measurement = null;
+    this.pendingPaste = null;
     this.blurField();
   }
 
@@ -1058,6 +1150,10 @@ export class Editor {
   /** Cell keys covered by an in-progress ROOM/WALL draw drag, for grid.js
    * to preview before the object actually exists. */
   previewCells() {
+    if (this.pendingPaste !== null) {
+      if (this.pendingPaste.anchor === null) return new Set();
+      return pastePreviewCells(this.pendingPaste.payload, ...this.pendingPaste.anchor);
+    }
     if (this.measurement !== null) {
       return new Set(
         rasterLineCells(this.measurement.start, this.measurement.end).map(([x, y]) => `${x},${y}`),

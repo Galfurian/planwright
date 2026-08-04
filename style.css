@@ -286,6 +286,22 @@ body.resizing-sidebar {
   min-height: 4.5em;
 }
 
+.multiselect-filter-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.multiselect-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  color: var(--text2);
+  font-size: 13px;
+  cursor: pointer;
+}
+
 .paint-symbols {
   display: flex;
   flex-wrap: wrap;

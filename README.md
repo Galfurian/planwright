@@ -64,28 +64,34 @@ npm run check   # format check + lint + tests
 
 ## Main controls
 
-| Key                        | Action                                                                  |
-| -------------------------- | ----------------------------------------------------------------------- |
-| `S`                        | Select mode: click a room, wall, door, note, or transition to select it |
-|                            | Drag a room's inside to move it; drag its border to resize it           |
-| Mouse wheel                | Zoom the content                                                        |
-| `F`                        | Fit the whole plan in the window                                        |
-| `Del` / `Backspace`        | Delete the selection                                                    |
-| Middle-click               | Delete whatever's at that cell, no selection needed                     |
-| `B`                        | Drag opposite corners to draw a new room                                |
-| `W`                        | Drag a horizontal or vertical standalone wall segment                   |
-| `D`                        | Click a room wall to toggle a door                                      |
-| `T`                        | Click to place free text                                                |
-| `L`                        | Place a labeled map location with a selectable marker                   |
-| `M`                        | Drag a ruler between two cells                                          |
-| `P`                        | Drag a transition area linking tiles to another map                     |
-| Double-click a transition  | Travel to its target map                                                |
-| `U`                        | Brush: click or drag to stamp the selected palette symbol               |
-| `Ctrl+Z` / `Ctrl+Y`        | Undo / redo                                                             |
-| `Ctrl+O`                   | Open a project                                                          |
-| `Ctrl+S`                   | Save                                                                    |
-| `Ctrl+Shift+S`             | Save As                                                                 |
-| **Overmap** toolbar button | Toggle the spatial multi-map view                                       |
+Every toolbar button with a keyboard shortcut shows it as a small
+caption under its icon.
+
+| Key                        | Action                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------- |
+| `S`                        | Select mode: click a room, wall, door, note, or transition to select it             |
+|                            | Drag a room's inside to move it; drag its border to resize it                       |
+| Mouse wheel                | Zoom the content                                                                    |
+| `F`                        | Fit the whole plan in the window                                                    |
+| `Del` / `Backspace`        | Delete the selection                                                                |
+| Middle-click               | Delete whatever's at that cell, no selection needed                                 |
+| `B`                        | Drag opposite corners to draw a new room                                            |
+| `W`                        | Drag a horizontal or vertical standalone wall segment                               |
+| `D`                        | Click a room wall to toggle a door                                                  |
+| `T`                        | Click to place free text                                                            |
+| `L`                        | Place a labeled map location with a selectable marker                               |
+| `M`                        | Drag a ruler between two cells                                                      |
+| `P`                        | Drag a transition area linking tiles to another map                                 |
+| Double-click a transition  | Travel to its target map                                                            |
+| `U`                        | Brush: click or drag to stamp the selected palette symbol                           |
+| `Ctrl+Z` / `Ctrl+Y`        | Undo / redo                                                                         |
+| `Ctrl+O`                   | Open a project                                                                      |
+| `Ctrl+S`                   | Save                                                                                |
+| `Ctrl+Shift+S`             | Save As                                                                             |
+| `PageUp` / `PageDown`      | Cycle to the previous/next map                                                      |
+| `V`                        | Multi-select: drag or click to select a filtered batch of objects                   |
+| `Ctrl+C` / `Ctrl+V`        | Copy the current selection / paste it, following the mouse until a click commits it |
+| **Overmap** toolbar button | Toggle the spatial multi-map view                                                   |
 
 Doors (`D`) can be toggled on a room wall or a standalone wall segment
 (`W`) alike.
@@ -175,6 +181,27 @@ Unlike everything else on the map, a painted glyph always overwrites
 whatever was already there — a wall, a door, a room label, even a
 transition label — and is part of the exported ASCII/Markdown, the same
 as a wall.
+
+## Multi-select
+
+The **Multi-select** tool (`V`) selects more than one thing at once. The
+sidebar shows a checkbox per category — Rooms, Walls, Notes, Transitions,
+Locations, Doors, Painted symbols — all checked by default, plus Select
+All/Select None. Drag a rectangle to select everything enabled that falls
+inside it; click to select just the topmost matching thing under the
+cursor (paint, then a location marker, then a door, then the topmost
+remaining object). Shift+drag or Shift+click adds to the current
+selection instead of replacing it. `Del`/`Backspace` deletes the whole
+batch as one undo step.
+
+`Ctrl+C` copies whatever's currently selected — a single object picked
+in Select mode, or a Multi-select batch — to the clipboard; `Ctrl+V`
+shows a preview of the copied group following the mouse until a
+left-click commits it at that position (`Escape`, right-click, or
+switching mode/map cancels it instead). Doors are excluded from the
+clipboard — a copied door only makes sense bundled with its room/wall,
+which already rides along automatically when that room/wall is part of
+the copied group.
 
 ## Markdown export
 

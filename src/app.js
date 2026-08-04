@@ -19,6 +19,7 @@ import {
   MODE_MEASURE,
   MODE_TRANSITION,
   MODE_PAINT,
+  MODE_MULTISELECT,
 } from './editor.js';
 import { transitionTargetStatus } from './model.js';
 import { PAINT_PALETTES } from './paint-palette.js';
@@ -564,6 +565,7 @@ const MODE_KEYS = {
   m: MODE_MEASURE,
   p: MODE_TRANSITION,
   u: MODE_PAINT,
+  v: MODE_MULTISELECT,
 };
 
 window.addEventListener('keydown', (event) => {
@@ -616,6 +618,23 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     editor.deleteSelection();
     notifyPossibleModelChange();
+    render();
+    return;
+  }
+  if (mod && key === 'c') {
+    event.preventDefault();
+    editor.copySelectionToClipboard();
+    return;
+  }
+  if (mod && key === 'v') {
+    event.preventDefault();
+    editor.startPendingPaste();
+    render();
+    return;
+  }
+  if (event.key === 'Escape' && editor.pendingPaste !== null) {
+    event.preventDefault();
+    editor.cancelPendingPaste();
     render();
     return;
   }
@@ -765,6 +784,64 @@ function syncDrawStyleSelection() {
   }
 }
 
+const MULTISELECT_FILTER_CATEGORIES = [
+  ['room', 'Rooms'],
+  ['segment', 'Walls'],
+  ['note', 'Notes'],
+  ['transition', 'Transitions'],
+  ['location', 'Locations'],
+  ['door', 'Doors'],
+  ['paint', 'Painted symbols'],
+];
+
+/** The sidebar shown in Multi-select mode — a checkbox per selectable
+ * category (all checked by default) plus Select All/None, replacing
+ * the whole info panel exactly like buildPaintPalette()/
+ * buildDrawStylePanel() already do for their own modes. */
+function buildMultiSelectFilterPanel() {
+  infoPanel.textContent = '';
+  for (const key of Object.keys(fieldElements)) delete fieldElements[key];
+
+  const actions = document.createElement('div');
+  actions.className = 'multiselect-filter-actions';
+  const selectAllBtn = document.createElement('button');
+  selectAllBtn.type = 'button';
+  selectAllBtn.textContent = 'Select All';
+  selectAllBtn.addEventListener('click', () => {
+    for (const [kind] of MULTISELECT_FILTER_CATEGORIES) editor.setMultiSelectFilter(kind, true);
+    syncMultiSelectFilterPanel();
+  });
+  const selectNoneBtn = document.createElement('button');
+  selectNoneBtn.type = 'button';
+  selectNoneBtn.textContent = 'Select None';
+  selectNoneBtn.addEventListener('click', () => {
+    for (const [kind] of MULTISELECT_FILTER_CATEGORIES) editor.setMultiSelectFilter(kind, false);
+    syncMultiSelectFilterPanel();
+  });
+  actions.append(selectAllBtn, selectNoneBtn);
+  infoPanel.appendChild(actions);
+
+  for (const [kind, displayName] of MULTISELECT_FILTER_CATEGORIES) {
+    const row = document.createElement('label');
+    row.className = 'multiselect-filter-row';
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.dataset.filterKind = kind;
+    checkbox.addEventListener('change', () => {
+      editor.setMultiSelectFilter(kind, checkbox.checked);
+    });
+    row.append(checkbox, document.createTextNode(displayName));
+    infoPanel.appendChild(row);
+  }
+  syncMultiSelectFilterPanel();
+}
+
+function syncMultiSelectFilterPanel() {
+  for (const checkbox of infoPanel.querySelectorAll('input[data-filter-kind]')) {
+    checkbox.checked = editor.multiSelectFilter[checkbox.dataset.filterKind];
+  }
+}
+
 /** Build the Location object's marker-symbol field as the same compact
  * categorized glyph grid used by the Brush. The glyph buttons are the
  * visible control; `valueControl` is a hidden ordinary field element so
@@ -884,6 +961,7 @@ function buildFieldElements() {
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
   if (editor.mode === MODE_PAINT) return buildPaintPalette();
   if (editor.mode === MODE_WALL) return buildDrawStylePanel();
+  if (editor.mode === MODE_MULTISELECT) return buildMultiSelectFilterPanel();
   if (editor.selection === null) {
     const empty = document.createElement('p');
     empty.className = 'text-dim';
@@ -1003,14 +1081,17 @@ function syncInfoPanel() {
       ? 'paint'
       : editor.mode === MODE_WALL
         ? 'draw-style:WALL'
-        : editor.selection
-          ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
-          : null;
+        : editor.mode === MODE_MULTISELECT
+          ? 'multiselect'
+          : editor.selection
+            ? `${editor.selection.join(':')}:${editor.project.mapNames().join(',')}`
+            : null;
   if (key !== currentSelectionKey) {
     currentSelectionKey = key;
     buildFieldElements();
   }
-  if (editor.mode === MODE_PAINT || editor.mode === MODE_WALL) return;
+  if (editor.mode === MODE_PAINT || editor.mode === MODE_WALL || editor.mode === MODE_MULTISELECT)
+    return;
   if (!editor.isFieldSessionOpen) {
     const values = editor.fieldValues();
     if (values !== null) {
