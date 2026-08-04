@@ -17,6 +17,7 @@ import {
   transitionTargetStatus,
 } from './model.js';
 import { UndoHistory } from './history.js';
+import { LOCATION_PALETTES } from './paint-palette.js';
 
 export const MODE_SELECT = 'SELECT';
 export const MODE_ROOM = 'ROOM';
@@ -42,25 +43,6 @@ export const DEFAULT_DRAW_STYLE = 'single';
 export const DEFAULT_LOCATION_SYMBOL = '@';
 export const DEFAULT_LOCATION_LABEL = '';
 export const DEFAULT_LOCATION_LABEL_POSITION = 'above';
-export const LOCATION_SYMBOLS = [
-  { char: '@', title: 'Location' },
-  { char: '*', title: 'Point of interest' },
-  { char: '+', title: 'Crossroads' },
-  { char: 'x', title: 'Marked place' },
-  { char: 'o', title: 'Small settlement' },
-  { char: 'O', title: 'Large settlement' },
-  { char: '#', title: 'Stronghold' },
-  { char: '^', title: 'Peak' },
-  { char: '!', title: 'Important site' },
-  { char: '?', title: 'Unknown location' },
-  { char: '$', title: 'Market or trade post' },
-  { char: '%', title: 'Ruins' },
-  { char: '&', title: 'Special site' },
-  { char: '~', title: 'Stream or river' },
-  { char: 'H', title: 'Harbor or coastal site' },
-  { char: '=', title: 'Bridge or crossing' },
-  { char: '>', title: 'Entrance or passage' },
-];
 
 // Zones are metadata-only in the current UI. Everything else here can be
 // selected and moved as a first-class map object.
@@ -130,11 +112,8 @@ const FIELD_SPECS = {
       {
         name: 'symbol',
         label: 'Marker symbol',
-        control: 'select',
-        options: LOCATION_SYMBOLS.map(({ char, title }) => ({
-          value: char,
-          label: `${char} — ${title}`,
-        })),
+        control: 'symbol-palette',
+        palettes: LOCATION_PALETTES,
       },
       {
         name: 'labelPosition',

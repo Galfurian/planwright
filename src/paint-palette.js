@@ -2,9 +2,10 @@
  * The Brush's symbol palette: pure data, no DOM — a list of named
  * palettes, each a list of named groups, each a list of {char, title}
  * entries. `title` is shown as a tooltip on the (otherwise unlabeled,
- * icon-sized) palette button. A handful of raw box-drawing/shading sets
- * plus three themed map palettes (nature, dungeon, buildings) that
- * reuse many of the same glyphs for different roles.
+ * icon-sized) palette button. The Location marker picker reuses these
+ * palettes alongside its own marker-specific set. A handful of raw
+ * box-drawing/shading sets plus three themed map palettes (nature,
+ * dungeon, buildings) reuse many glyphs for different roles.
  */
 
 function sym(char, title) {
@@ -357,3 +358,109 @@ export const PAINT_PALETTES = [
     ],
   },
 ];
+
+/** A broad set of glyphs that are especially useful as point markers.
+ * Names are deliberately only tooltip/category guidance: a Location's
+ * editable label supplies its actual meaning. */
+export const LOCATION_MARKER_PALETTE = {
+  name: 'Location Markers',
+  groups: [
+    {
+      name: 'Settlements & Structures',
+      symbols: [
+        sym('@', 'General location'),
+        sym('H', 'House or home'),
+        sym('M', 'Manor or monument'),
+        sym('W', 'Warehouse or works'),
+        sym('⌂', 'Settlement or structure'),
+        sym('⌘', 'Waypoint or hub'),
+        sym('♜', 'Fortress'),
+        sym('♖', 'Tower or keep'),
+        sym('●', 'Major settlement'),
+        sym('○', 'Settlement'),
+        sym('◎', 'Capital or central site'),
+        sym('□', 'Enclosed site'),
+        sym('■', 'Fortified site'),
+      ],
+    },
+    {
+      name: 'Natural Features',
+      symbols: [
+        sym('T', 'Tree or forest'),
+        sym('t', 'Grove or young forest'),
+        sym('♠', 'Conifer forest'),
+        sym('♣', 'Dense forest or canopy'),
+        sym('▲', 'Mountain or high point'),
+        sym('△', 'Hill or lesser peak'),
+        sym('^', 'Peak'),
+        sym('m', 'Mountain range'),
+        sym('O', 'Lake or large natural feature'),
+        sym('o', 'Pond or small natural feature'),
+        sym('~', 'River or water'),
+        sym('≈', 'Lake, sea, or waves'),
+        sym('≋', 'Ocean or rough water'),
+        sym('∿', 'River current or flow'),
+        sym('☼', 'Oasis or sunlit place'),
+        sym('☾', 'Night or moonlit place'),
+        sym('❄', 'Ice or snow'),
+        sym('♨', 'Hot spring or volcanic site'),
+      ],
+    },
+    {
+      name: 'Routes & Access',
+      symbols: [
+        sym('+', 'Crossroads'),
+        sym('=', 'Bridge or crossing'),
+        sym('╬', 'Major crossroads'),
+        sym('>', 'Entrance or eastward passage'),
+        sym('<', 'Entrance or westward passage'),
+        sym('^', 'Upward or northward route'),
+        sym('v', 'Downward or southward route'),
+        sym('↟', 'Ascent or route north'),
+        sym('↡', 'Descent or route south'),
+        sym('⇄', 'Transfer or connection'),
+        sym('⚓', 'Harbor or anchorage'),
+      ],
+    },
+    {
+      name: 'Notable Sites',
+      symbols: [
+        sym('!', 'Important site'),
+        sym('?', 'Unknown site'),
+        sym('$', 'Market or treasure'),
+        sym('%', 'Ruins or thicket'),
+        sym('&', 'Camp or gathering place'),
+        sym('*', 'Point of interest'),
+        sym('x', 'Marked site or ruin'),
+        sym('†', 'Shrine or grave'),
+        sym('‡', 'Monument or sacred site'),
+        sym('¤', 'Special resource'),
+        sym('◆', 'Artifact or key site'),
+        sym('◇', 'Inactive or empty site'),
+        sym('★', 'Major landmark'),
+        sym('☆', 'Minor landmark'),
+        sym('☠', 'Deadly or forbidden site'),
+      ],
+    },
+    {
+      name: 'Factions & Status',
+      symbols: [
+        sym('⚑', 'Claimed or active site'),
+        sym('⚐', 'Neutral or unclaimed site'),
+        sym('♛', 'Royal seat'),
+        sym('♚', 'Seat of power'),
+        sym('♙', 'Outpost or minor faction'),
+        sym('♟', 'Hostile outpost'),
+        sym('⊕', 'Friendly or controlled site'),
+        sym('⊗', 'Blocked or hostile site'),
+        sym('◉', 'Active objective'),
+        sym('◌', 'Inactive objective'),
+      ],
+    },
+  ],
+};
+
+// Locations can use the dedicated marker set or any glyph already offered
+// by the Brush. Keeping these references shared prevents the two palettes
+// from drifting as more terrain/building symbols are added later.
+export const LOCATION_PALETTES = [LOCATION_MARKER_PALETTE, ...PAINT_PALETTES];

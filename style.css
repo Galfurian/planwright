@@ -278,6 +278,16 @@ body {
   color: var(--accent);
 }
 
+.symbol-palette-field > select {
+  margin-bottom: 8px;
+}
+
+.symbol-palette-groups {
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
 .text-dim {
   color: var(--text3);
   font-size: 12px;

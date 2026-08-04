@@ -12,11 +12,15 @@ import {
   MODE_PAINT,
   DEFAULT_PAINT_CHAR,
   DEFAULT_LOCATION_SYMBOL,
-  LOCATION_SYMBOLS,
   spanCorners,
   orthogonalEndpoint,
   fieldSpecFor,
 } from '../src/editor.js';
+import {
+  LOCATION_MARKER_PALETTE,
+  LOCATION_PALETTES,
+  PAINT_PALETTES,
+} from '../src/paint-palette.js';
 
 // IMPORTANT for every test below: after undo()/redo()/cancelField(), the
 // editor's `project`/`plan` are *replaced* (Project.fromDict builds a new
@@ -72,6 +76,7 @@ describe('pure helpers', () => {
       labelPosition: 'below',
     });
     expect(spec.fields.find((field) => field.name === 'label').control).toBe('textarea');
+    expect(spec.fields.find((field) => field.name === 'symbol').control).toBe('symbol-palette');
   });
 
   it('uses multiline controls for every centered label field', () => {
@@ -393,29 +398,19 @@ describe('TEXT mode', () => {
 });
 
 describe('LOCATION mode', () => {
-  it('offers an expanded ASCII marker palette with unique one-character symbols', () => {
-    const symbols = LOCATION_SYMBOLS.map(({ char }) => char);
-    expect(symbols).toEqual([
-      '@',
-      '*',
-      '+',
-      'x',
-      'o',
-      'O',
-      '#',
-      '^',
-      '!',
-      '?',
-      '$',
-      '%',
-      '&',
-      '~',
-      'H',
-      '=',
-      '>',
-    ]);
-    expect(new Set(symbols).size).toBe(symbols.length);
-    expect(symbols.every((symbol) => symbol.length === 1 && symbol.charCodeAt(0) < 128)).toBe(true);
+  it('offers every Brush palette plus a large dedicated marker palette', () => {
+    expect(LOCATION_PALETTES[0]).toBe(LOCATION_MARKER_PALETTE);
+    expect(LOCATION_PALETTES.slice(1)).toEqual(PAINT_PALETTES);
+
+    const symbols = LOCATION_PALETTES.flatMap((palette) =>
+      palette.groups.flatMap((group) => group.symbols.map(({ char }) => char)),
+    );
+    expect(symbols.length).toBeGreaterThanOrEqual(250);
+    expect(new Set(symbols).size).toBeGreaterThanOrEqual(150);
+    expect(symbols.every((symbol) => Array.from(symbol).length === 1)).toBe(true);
+    for (const expected of ['T', '♠', '≈', '≋', '∿', '⚓', '♜', '☠']) {
+      expect(symbols).toContain(expected);
+    }
   });
 
   it('places a default location, selects it, and requests focus for its label', () => {

@@ -106,9 +106,13 @@ plain `├` or `┬`.
 
 The **Location** tool (`L`, or the `@` toolbar button) places a default `@`
 marker and immediately shows its ordinary object panel. From there, edit
-its label and description, choose an ASCII symbol (`@`, `*`, `+`, `x`, `o`,
-`O`, `#`, `^`, `!`, `?`, `$`, `%`, `&`, `~`, `H`, `=`, or `>`), and put the
-label above or below the marker. The label is centered automatically.
+its label and description, choose from the categorized visual marker
+palette, and put the label above or below the marker. The picker includes
+every Brush palette—nature, water, vegetation, terrain, dungeons, buildings,
+box drawing, and shading—plus a large dedicated set for settlements,
+natural features, routes, notable sites, and factions. Glyph names appear
+only as optional tooltips; the location's own label defines its meaning.
+The label is centered automatically.
 
 A location's marker and label select, move, delete, undo, save, and export as
 one object. Its same object panel remains available in Location mode and

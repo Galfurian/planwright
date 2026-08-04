@@ -44,6 +44,7 @@ const infoPanel = document.getElementById('info-panel');
 const fieldElements = {};
 let currentSelectionKey = null;
 let activePaletteIndex = 0;
+let activeLocationPaletteIndex = 0;
 const statusText = document.getElementById('status-text');
 const draftBadge = document.getElementById('draft-badge');
 const scaleRuler = document.getElementById('scale-ruler');
@@ -679,6 +680,81 @@ function syncDrawStyleSelection() {
   }
 }
 
+/** Build the Location object's marker-symbol field as the same compact
+ * categorized glyph grid used by the Brush. The glyph buttons are the
+ * visible control; `valueControl` is a hidden ordinary field element so
+ * the existing declarative applyField path can remain unchanged. */
+function buildSymbolPaletteControl(field, valueControl) {
+  const container = document.createElement('div');
+  container.className = 'symbol-palette-field';
+
+  const paletteSelect = document.createElement('select');
+  field.palettes.forEach((palette, index) => {
+    const option = document.createElement('option');
+    option.value = String(index);
+    option.textContent = palette.name;
+    paletteSelect.appendChild(option);
+  });
+  paletteSelect.value = String(activeLocationPaletteIndex);
+  container.appendChild(paletteSelect);
+
+  const groupsHost = document.createElement('div');
+  groupsHost.className = 'symbol-palette-groups';
+  container.appendChild(groupsHost);
+
+  function syncSelection() {
+    for (const button of groupsHost.querySelectorAll('[data-symbol]')) {
+      button.classList.toggle('active', button.dataset.symbol === valueControl.value);
+    }
+  }
+
+  function buildGroups() {
+    groupsHost.textContent = '';
+    const palette = field.palettes[activeLocationPaletteIndex];
+    for (const group of palette.groups) {
+      if (group.name !== null) {
+        const groupLabel = document.createElement('label');
+        groupLabel.textContent = group.name;
+        groupsHost.appendChild(groupLabel);
+      }
+      const row = document.createElement('div');
+      row.className = 'paint-symbols';
+      for (const { char, title } of group.symbols) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'paint-symbol-btn';
+        button.textContent = char;
+        button.title = title;
+        button.setAttribute('aria-label', title);
+        button.dataset.symbol = char;
+        button.addEventListener('click', () => {
+          valueControl.value = char;
+          syncSelection();
+          handleFieldEdit();
+        });
+        row.appendChild(button);
+      }
+      groupsHost.appendChild(row);
+    }
+    syncSelection();
+  }
+
+  paletteSelect.addEventListener('change', (event) => {
+    event.stopPropagation();
+    activeLocationPaletteIndex = Number(paletteSelect.value);
+    buildGroups();
+  });
+  paletteSelect.addEventListener('input', (event) => event.stopPropagation());
+  buildGroups();
+  container._syncSymbolSelection = syncSelection;
+  return container;
+}
+
+function syncSymbolPaletteSelection() {
+  const container = infoPanel.querySelector('.symbol-palette-field');
+  if (container !== null) container._syncSymbolSelection();
+}
+
 function buildFieldElements() {
   infoPanel.textContent = '';
   for (const key of Object.keys(fieldElements)) delete fieldElements[key];
@@ -703,7 +779,18 @@ function buildFieldElements() {
     const label = document.createElement('label');
     label.textContent = field.label ?? field.name;
     let control;
-    if (field.control === 'select') {
+    if (field.control === 'symbol-palette') {
+      control = document.createElement('input');
+      control.type = 'hidden';
+      control.dataset.field = field.name;
+      const values = editor.fieldValues();
+      control.value = values?.[field.name] ?? '';
+      infoPanel.appendChild(label);
+      infoPanel.appendChild(buildSymbolPaletteControl(field, control));
+      infoPanel.appendChild(control);
+      fieldElements[field.name] = control;
+      continue;
+    } else if (field.control === 'select') {
       control = document.createElement('select');
       if (field.options !== undefined) {
         for (const { value, label: optionLabel } of field.options) {
@@ -803,6 +890,7 @@ function syncInfoPanel() {
         const el = fieldElements[field];
         if (el !== undefined && el.value !== value) el.value = value;
       }
+      syncSymbolPaletteSelection();
     }
   }
 }
