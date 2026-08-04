@@ -777,6 +777,19 @@ export class Editor {
     return switched;
   }
 
+  /** Step to the next/previous map in `project.maps`' own array order (the
+   * same order the File menu and Overmap already list them in) — `1` for
+   * next, `-1` for previous, wrapping at either end. A single-map project
+   * has nothing to cycle to. Reuses `switchMap()` as-is: not undo-tracked,
+   * resets selection/mode to Select, same as every other navigation. */
+  cycleMap(direction) {
+    const names = this.project.mapNames();
+    if (names.length <= 1) return false;
+    const index = names.indexOf(this.plan.name);
+    const nextIndex = (index + direction + names.length) % names.length;
+    return this.switchMap(names[nextIndex]);
+  }
+
   /** The single shared implementation behind both double-click-a-
    * transition and an explicit "Go to map" info-panel action (final
    * wiring task) — both call this instead of duplicating the

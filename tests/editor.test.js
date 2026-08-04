@@ -1456,6 +1456,55 @@ describe('map commands: removeMap', () => {
   });
 });
 
+describe('cycleMap', () => {
+  it('steps forward through maps in array order', () => {
+    const editor = new Editor(Project.new(10, 10, 'a'));
+    editor.project.addMap('b', 10, 10);
+    editor.project.addMap('c', 10, 10);
+    expect(editor.plan.name).toBe('a');
+    expect(editor.cycleMap(1)).toBe(true);
+    expect(editor.plan.name).toBe('b');
+    expect(editor.cycleMap(1)).toBe(true);
+    expect(editor.plan.name).toBe('c');
+  });
+
+  it('wraps from the last map back to the first', () => {
+    const editor = new Editor(Project.new(10, 10, 'a'));
+    editor.project.addMap('b', 10, 10);
+    editor.switchMap('b');
+    expect(editor.cycleMap(1)).toBe(true);
+    expect(editor.plan.name).toBe('a');
+  });
+
+  it('steps backward and wraps from the first map to the last', () => {
+    const editor = new Editor(Project.new(10, 10, 'a'));
+    editor.project.addMap('b', 10, 10);
+    editor.project.addMap('c', 10, 10);
+    expect(editor.cycleMap(-1)).toBe(true);
+    expect(editor.plan.name).toBe('c');
+  });
+
+  it('is a no-op on a single-map project', () => {
+    const editor = new Editor(Project.new(10, 10, 'a'));
+    expect(editor.cycleMap(1)).toBe(false);
+    expect(editor.plan.name).toBe('a');
+  });
+
+  it('resets selection and mode to Select, exactly like switchMap does', () => {
+    const editor = new Editor(Project.new(10, 10, 'a'));
+    editor.project.addMap('b', 10, 10);
+    editor.setMode(MODE_ROOM);
+    editor.pointerDown(1, 1);
+    editor.pointerUp(6, 6);
+    editor.pointerDown(2, 2); // selects the room in Select mode
+    editor.setMode(MODE_SELECT);
+    editor.pointerDown(2, 2);
+    editor.cycleMap(1);
+    expect(editor.mode).toBe(MODE_SELECT);
+    expect(editor.selection).toBeNull();
+  });
+});
+
 describe('switchMap', () => {
   it('switches the active map and is not undo-tracked', () => {
     const project = Project.new(10, 10, 'a');

@@ -624,6 +624,16 @@ window.addEventListener('keydown', (event) => {
     render();
     return;
   }
+  if (event.key === 'PageDown' && !mod) {
+    event.preventDefault();
+    if (editor.cycleMap(1)) render();
+    return;
+  }
+  if (event.key === 'PageUp' && !mod) {
+    event.preventDefault();
+    if (editor.cycleMap(-1)) render();
+    return;
+  }
   if (key in MODE_KEYS && !mod) {
     editor.setMode(MODE_KEYS[key]);
     render();
