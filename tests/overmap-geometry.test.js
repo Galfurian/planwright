@@ -1,14 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { Project } from '../src/model.js';
 import {
-  OVERMAP_CARD_WIDTH,
-  OVERMAP_CARD_HEIGHT,
-  OVERMAP_GRID_GAP,
+  OVERMAP_CELL_WIDTH,
+  OVERMAP_CELL_HEIGHT,
   computeOvermapBounds,
   worldToDisplay,
   displayToWorld,
   overmapGridDimensions,
-  pixelToDisplayCell,
   computeConnectors,
   computeConnectorGeometry,
 } from '../src/overmap-geometry.js';
@@ -34,21 +32,6 @@ describe('coordinate conversion', () => {
   it('overmapGridDimensions pads the bounding box by one empty cell on every side', () => {
     const bounds = { minCol: 0, maxCol: 2, minRow: 0, maxRow: 1 };
     expect(overmapGridDimensions(bounds)).toEqual({ gridCols: 5, gridRows: 4 });
-  });
-
-  it('pixelToDisplayCell resolves a pixel inside a card to its 1-indexed display cell', () => {
-    expect(pixelToDisplayCell(5, 5)).toEqual({ displayCol: 1, displayRow: 1 });
-    const secondCol = pixelToDisplayCell(OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP + 5, 5);
-    expect(secondCol.displayCol).toBe(2);
-  });
-
-  it('pixelToDisplayCell returns null for a pixel landing in the gap between cards', () => {
-    const gapPixel = OVERMAP_CARD_WIDTH + Math.floor(OVERMAP_GRID_GAP / 2);
-    expect(pixelToDisplayCell(gapPixel, 5)).toBeNull();
-  });
-
-  it('pixelToDisplayCell returns null for a negative pixel position', () => {
-    expect(pixelToDisplayCell(-5, 5)).toBeNull();
   });
 });
 
@@ -113,28 +96,40 @@ describe('computeConnectors', () => {
 
 describe('computeConnectorGeometry', () => {
   function card(x, y) {
-    return { x, y, width: OVERMAP_CARD_WIDTH, height: OVERMAP_CARD_HEIGHT };
+    return { x, y, width: OVERMAP_CELL_WIDTH, height: OVERMAP_CELL_HEIGHT };
   }
 
   it('anchors on left/right edges when horizontal separation dominates', () => {
     const geometry = computeConnectorGeometry(card(0, 0), card(500, 10));
-    expect(geometry.anchorA.x).toBeGreaterThan(OVERMAP_CARD_WIDTH - 1);
+    expect(geometry.anchorA.x).toBeGreaterThan(OVERMAP_CELL_WIDTH - 1);
     expect(geometry.anchorB.x).toBeLessThan(501);
   });
 
   it('anchors on top/bottom edges when vertical separation dominates', () => {
     const geometry = computeConnectorGeometry(card(0, 0), card(10, 500));
-    expect(geometry.anchorA.y).toBeGreaterThan(OVERMAP_CARD_HEIGHT - 1);
+    expect(geometry.anchorA.y).toBeGreaterThan(OVERMAP_CELL_HEIGHT - 1);
   });
 
-  it('an exact tie (equal horizontal and vertical separation) defaults to horizontal anchoring', () => {
-    const geometry = computeConnectorGeometry(card(0, 0), card(300, 300));
-    expect(geometry.anchorA.y).toBe(OVERMAP_CARD_HEIGHT / 2);
-    expect(geometry.anchorB.y).toBe(300 + OVERMAP_CARD_HEIGHT / 2);
+  it('an exact diagonal step (equal column and row offset) produces a straight line, not a curve', () => {
+    // A 2-cell diagonal step — an exact multiple of the grid's own pitch
+    // in both axes, exactly what two maps placed on a real diagonal in
+    // world coordinates produce, regardless of whether cells are square.
+    const geometry = computeConnectorGeometry(
+      card(0, 0),
+      card(2 * OVERMAP_CELL_WIDTH, 2 * OVERMAP_CELL_HEIGHT),
+    );
+    // Collinear: the anchorA -> controlA vector is parallel to the
+    // anchorA -> anchorB vector (zero cross product), not bowed off to
+    // one side of it.
+    const lineX = geometry.anchorB.x - geometry.anchorA.x;
+    const lineY = geometry.anchorB.y - geometry.anchorA.y;
+    const controlX = geometry.controlA.x - geometry.anchorA.x;
+    const controlY = geometry.controlA.y - geometry.anchorA.y;
+    expect(lineX * controlY - lineY * controlX).toBeCloseTo(0);
   });
 
   it('clamps the handle length between 20 and 120 pixels', () => {
-    const close = computeConnectorGeometry(card(0, 0), card(OVERMAP_CARD_WIDTH + 1, 0));
+    const close = computeConnectorGeometry(card(0, 0), card(OVERMAP_CELL_WIDTH + 1, 0));
     const closeHandle = Math.hypot(
       close.controlA.x - close.anchorA.x,
       close.controlA.y - close.anchorA.y,

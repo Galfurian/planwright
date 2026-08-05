@@ -34,7 +34,7 @@ import { buildGrid, redraw, attachPointerEvents } from './grid.js';
 import { wireGridSettingsDialog } from './grid-settings-dialog.js';
 import { wireConfirmDialog } from './confirm-dialog.js';
 import { wireOvermapView } from './overmap-view.js';
-import { OVERMAP_CARD_WIDTH, OVERMAP_CARD_HEIGHT, OVERMAP_GRID_GAP } from './overmap-geometry.js';
+import { OVERMAP_CELL_WIDTH, OVERMAP_CELL_HEIGHT } from './overmap-geometry.js';
 import { DocumentController } from './document-controller.js';
 import { openProject, saveProject, downloadOrPickSave, exportManyToDirectory } from './file-io.js';
 import { loadDraft, saveDraft, clearDraft } from './draft-store.js';
@@ -72,9 +72,8 @@ const toolbarEl = document.getElementById('toolbar');
 const sidebarEl = document.getElementById('sidebar');
 const sidebarResizerEl = document.getElementById('sidebar-resizer');
 
-document.documentElement.style.setProperty('--overmap-card-w', `${OVERMAP_CARD_WIDTH}px`);
-document.documentElement.style.setProperty('--overmap-card-h', `${OVERMAP_CARD_HEIGHT}px`);
-document.documentElement.style.setProperty('--overmap-gap', `${OVERMAP_GRID_GAP}px`);
+document.documentElement.style.setProperty('--overmap-cell-w', `${OVERMAP_CELL_WIDTH}px`);
+document.documentElement.style.setProperty('--overmap-cell-h', `${OVERMAP_CELL_HEIGHT}px`);
 
 // These are intentionally code-level presentation settings rather than
 // user preferences. Both palette controls use the same renderer, so changing

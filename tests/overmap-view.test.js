@@ -4,47 +4,59 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { Project } from '../src/model.js';
 import { Editor } from '../src/editor.js';
 import { wireOvermapView } from '../src/overmap-view.js';
-import {
-  OVERMAP_CARD_WIDTH,
-  OVERMAP_CARD_HEIGHT,
-  OVERMAP_GRID_GAP,
-} from '../src/overmap-geometry.js';
+import { OVERMAP_CELL_WIDTH, OVERMAP_CELL_HEIGHT } from '../src/overmap-geometry.js';
+
+// Matches style.css's .overmap-card/.overmap-empty-slot `calc(100% - 64px)`
+// sizing — a card is centered inside its cell with a 32px inset on every
+// side. Kept in sync here the same way the mock below mirrors CELL_WIDTH/
+// HEIGHT: this file has no CSS engine, so it must reproduce by hand what a
+// real browser's layout would produce from style.css.
+const CARD_INSET = 32;
 
 // jsdom performs no real layout, so getBoundingClientRect() always
-// returns zeros — but overmap-view.js's drag preview/drop now measures
-// live rendered positions via getBoundingClientRect() rather than
-// reconstructing them from grid-track math (see surfaceRelativeRect's
-// own comment: a reimplementation-vs-reality mismatch is exactly what
-// caused a real drag-start jump bug). This mock reproduces what a real
-// browser would report for the #overmap-surface CSS Grid layout
-// (style.css's #overmap-surface: grid-auto-columns/rows sized to
-// OVERMAP_CARD_WIDTH/HEIGHT, gap: OVERMAP_GRID_GAP), including a
-// dragging card's base grid position plus its live `transform:
-// translate(dx, dy)` offset — never position: absolute + left/top,
-// which the real implementation no longer uses either — so drag tests
-// keep exercising the same pixel math a real browser would produce.
+// returns zeros — but overmap-view.js measures live rendered positions
+// via getBoundingClientRect() rather than reconstructing them from grid-
+// track math (see surfaceRelativeRect's own comment: a reimplementation-
+// vs-reality mismatch is exactly what caused a real drag-start jump bug,
+// and is also why connector anchors used to skew). This mock reproduces
+// what a real browser would report for the new #overmap-surface layout:
+// one real .overmap-cell per world position (grid-column/grid-row,
+// touching, no gap — style.css's #overmap-surface/.overmap-cell), each
+// holding a centered, smaller .overmap-card or .overmap-empty-slot child
+// (CARD_INSET on every side), with a dragging card's live `transform:
+// translate(dx, dy)` offset layered on top of its own rect only.
 function mockGetBoundingClientRect() {
   Element.prototype.getBoundingClientRect = function () {
     if (this.id === 'overmap-surface') {
       return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     }
-    const col = Number(this.style.gridColumn);
-    const row = Number(this.style.gridRow);
-    let x = (col - 1) * (OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP);
-    let y = (row - 1) * (OVERMAP_CARD_HEIGHT + OVERMAP_GRID_GAP);
+    if (this.classList.contains('overmap-cell')) {
+      const col = Number(this.style.gridColumn);
+      const row = Number(this.style.gridRow);
+      const x = (col - 1) * OVERMAP_CELL_WIDTH;
+      const y = (row - 1) * OVERMAP_CELL_HEIGHT;
+      return {
+        left: x,
+        top: y,
+        right: x + OVERMAP_CELL_WIDTH,
+        bottom: y + OVERMAP_CELL_HEIGHT,
+        width: OVERMAP_CELL_WIDTH,
+        height: OVERMAP_CELL_HEIGHT,
+      };
+    }
+    // .overmap-card / .overmap-empty-slot: a centered child of its
+    // .overmap-cell parent, offset by CARD_INSET plus its own transform.
+    const cellRect = this.closest('.overmap-cell').getBoundingClientRect();
+    const width = OVERMAP_CELL_WIDTH - CARD_INSET * 2;
+    const height = OVERMAP_CELL_HEIGHT - CARD_INSET * 2;
+    let x = cellRect.left + CARD_INSET;
+    let y = cellRect.top + CARD_INSET;
     const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(this.style.transform || '');
     if (match !== null) {
       x += Number(match[1]);
       y += Number(match[2]);
     }
-    return {
-      left: x,
-      top: y,
-      right: x + OVERMAP_CARD_WIDTH,
-      bottom: y + OVERMAP_CARD_HEIGHT,
-      width: OVERMAP_CARD_WIDTH,
-      height: OVERMAP_CARD_HEIGHT,
-    };
+    return { left: x, top: y, right: x + width, bottom: y + height, width, height };
   };
 }
 
@@ -145,10 +157,12 @@ describe('wireOvermapView', () => {
     cardA.dispatchEvent(pointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
     cardA.dispatchEvent(pointerEvent('pointerup', { clientX: 0, clientY: 0 }));
     expect(dom.deleteButton.hidden).toBe(false);
-    // A gap click, well outside the grid entirely.
-    dom.surface.dispatchEvent(
-      new MouseEvent('click', { clientX: 9999, clientY: 9999, bubbles: true }),
-    );
+    // A click that lands on #overmap-surface itself, not on any
+    // .overmap-cell descendant — every world cell is now real DOM, so
+    // (unlike a real browser, which would always hit a concrete cell) the
+    // only way to exercise "outside any cell" here is to dispatch on the
+    // surface directly, exactly like clicking its own padding would.
+    dom.surface.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(dom.deleteButton.hidden).toBe(true);
   });
 
@@ -219,9 +233,10 @@ describe('wireOvermapView', () => {
     overmapView.render();
     const cardA = dom.surface.querySelector('.overmap-card[data-map-name="a"]');
     // 'a' is at (0,0), 'b' at (1,0). With both maps on row 0, dragging 'a'
-    // by exactly *two* tracks right lands it on (2, 0) — verified free
-    // (only 'a'/'b' exist, at columns 0/1).
-    const dx = 2 * (OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP);
+    // by exactly *two* cells right lands it on (2, 0) — verified free
+    // (only 'a'/'b' exist, at columns 0/1). Cells touch with no gap, so
+    // the pitch is exactly one cell width.
+    const dx = 2 * OVERMAP_CELL_WIDTH;
     cardA.dispatchEvent(pointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
     cardA.dispatchEvent(pointerEvent('pointermove', { clientX: dx, clientY: 0 }));
     cardA.dispatchEvent(pointerEvent('pointerup', { clientX: dx, clientY: 0 }));
@@ -243,9 +258,9 @@ describe('wireOvermapView', () => {
   it('dropping a dragged card onto an already-occupied cell swaps the two maps, calling onChange', () => {
     overmapView.render();
     const cardA = dom.surface.querySelector('.overmap-card[data-map-name="a"]');
-    // 'a' is at (0,0), 'b' at (1,0) — dragging 'a' by exactly *one* track
+    // 'a' is at (0,0), 'b' at (1,0) — dragging 'a' by exactly *one* cell
     // right lands it precisely on 'b''s own occupied cell.
-    const dx = OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP;
+    const dx = OVERMAP_CELL_WIDTH;
     cardA.dispatchEvent(pointerEvent('pointerdown', { clientX: 0, clientY: 0 }));
     cardA.dispatchEvent(pointerEvent('pointermove', { clientX: dx, clientY: 0 }));
     cardA.dispatchEvent(pointerEvent('pointerup', { clientX: dx, clientY: 0 }));
@@ -269,11 +284,15 @@ describe('wireOvermapView', () => {
 
   it('clicking an empty cell shows an Add button there; clicking it creates and selects the map', () => {
     overmapView.render();
-    // 'a' is at (0,0), 'b' at (1,0) — both render at displayRow 2 (world
-    // row 0 -> displayRow 0-0+2). Pixel (10, 10) resolves to display cell
-    // (1, 1) -> world (-1, -1) (verified: the padded top-left corner,
-    // never occupied by any card).
-    dom.surface.dispatchEvent(new MouseEvent('click', { clientX: 10, clientY: 10, bubbles: true }));
+    // 'a' is at (0,0), 'b' at (1,0) — the padded bounding box runs from
+    // world (-1,-1) to (2,1), so (-1,-1) is the top-left padded corner,
+    // never occupied by any card. Every world cell is now real DOM (no
+    // more pixel-to-cell math), so the click targets that cell directly —
+    // exactly what a real browser's own hit-testing would resolve a click
+    // at that pixel to.
+    const targetCell = dom.surface.querySelector('.overmap-cell[data-col="-1"][data-row="-1"]');
+    expect(targetCell).not.toBeNull();
+    targetCell.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     const addButton = dom.surface.querySelector('.overmap-empty-slot button');
     expect(addButton).not.toBeNull();
     addButton.click();

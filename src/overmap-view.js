@@ -1,13 +1,8 @@
 import { transitionTargetStatus } from './model.js';
 import {
-  OVERMAP_CARD_WIDTH,
-  OVERMAP_CARD_HEIGHT,
-  OVERMAP_GRID_GAP,
   computeOvermapBounds,
-  worldToDisplay,
   displayToWorld,
   overmapGridDimensions,
-  pixelToDisplayCell,
   computeConnectors,
   computeConnectorGeometry,
 } from './overmap-geometry.js';
@@ -37,6 +32,15 @@ const DOUBLE_CLICK_THRESHOLD_MS = 400;
  * every mutation (moveMap/addMap/renameMap/removeMap/swapMaps/
  * switchMap, from Task 4 + swapMaps) — this module never touches
  * `Project` directly.
+ *
+ * The grid itself is one real, bordered `.overmap-cell` element per
+ * world position in the padded bounding box (occupied or empty) — never
+ * a painted background standing in for cells that don't exist as DOM
+ * elements. A map's `.overmap-card` is a smaller, centered child of its
+ * cell, not the grid item itself, so cell borders and card centering
+ * are both ordinary CSS, and connector anchors/hit-testing can always
+ * be read from the browser's own real layout instead of a parallel
+ * pixel formula.
  */
 export function wireOvermapView({
   dialog,
@@ -48,22 +52,11 @@ export function wireOvermapView({
   onSwitchedAway,
   onChange,
 }) {
-  let dragState = null; // { name, pointerId, cardEl, startClientX, startClientY, originX, originY, dragging }
+  let dragState = null; // { name, pointerId, cardEl, startClientX, startClientY, dragging }
   let selectedName = null;
   let emptySelection = null; // { col, row } in world coordinates
   let renameEl = null; // the <input> currently replacing a card's name, if any
   let lastClick = null; // { name, time } — the most recent non-drag click, for our own double-click detection
-
-  function trackW() {
-    return OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP;
-  }
-  function trackH() {
-    return OVERMAP_CARD_HEIGHT + OVERMAP_GRID_GAP;
-  }
-
-  function cardPixelOrigin(displayCol, displayRow) {
-    return { x: (displayCol - 1) * trackW(), y: (displayRow - 1) * trackH() };
-  }
 
   function suggestedName(project) {
     let n = 1;
@@ -108,15 +101,12 @@ export function wireOvermapView({
     input.select();
   }
 
-  function buildCard(plan, project, bounds) {
-    const { displayCol, displayRow } = worldToDisplay(plan.overmapCol, plan.overmapRow, bounds);
+  function buildCard(plan, project) {
     const card = document.createElement('div');
     card.className = 'overmap-card';
     if (plan.name === project.active) card.classList.add('active');
     if (plan.name === selectedName) card.classList.add('selected');
     card.dataset.mapName = plan.name;
-    card.style.gridColumn = String(displayCol);
-    card.style.gridRow = String(displayRow);
 
     const nameEl = document.createElement('div');
     nameEl.className = 'overmap-card-name';
@@ -141,20 +131,9 @@ export function wireOvermapView({
     return card;
   }
 
-  function buildEmptySlot(bounds) {
-    if (emptySelection === null) return null;
-    const { displayCol, displayRow } = worldToDisplay(
-      emptySelection.col,
-      emptySelection.row,
-      bounds,
-    );
-    const origin = cardPixelOrigin(displayCol, displayRow);
+  function buildEmptySlotButton() {
     const slot = document.createElement('div');
     slot.className = 'overmap-empty-slot';
-    slot.style.left = `${origin.x}px`;
-    slot.style.top = `${origin.y}px`;
-    slot.style.width = `${OVERMAP_CARD_WIDTH}px`;
-    slot.style.height = `${OVERMAP_CARD_HEIGHT}px`;
 
     const addButton = document.createElement('button');
     addButton.type = 'button';
@@ -177,76 +156,58 @@ export function wireOvermapView({
     return slot;
   }
 
-  function renderConnectors(project, cardRects, overrideName = null, overrideRect = null) {
+  /** One real `.overmap-cell` per world position — occupied cells get a
+   * `.overmap-card` child, the selected empty cell gets the Add-slot
+   * child, everything else is just its own bordered box. `data-col`/
+   * `data-row` (world coordinates) let every consumer — click handling,
+   * drag drop resolution — read a cell's position straight off the DOM
+   * element it already has in hand, with no separate coordinate lookup. */
+  function buildCell(col, row, displayCol, displayRow, project) {
+    const cell = document.createElement('div');
+    cell.className = 'overmap-cell';
+    cell.style.gridColumn = String(displayCol);
+    cell.style.gridRow = String(displayRow);
+    cell.dataset.col = String(col);
+    cell.dataset.row = String(row);
+
+    const plan = editor.project.mapAtOvermapCell(col, row);
+    if (plan !== null) {
+      cell.appendChild(buildCard(plan, project));
+    } else if (emptySelection !== null && emptySelection.col === col && emptySelection.row === row) {
+      cell.appendChild(buildEmptySlotButton());
+    }
+    return cell;
+  }
+
+  function renderConnectors(project, cardRects) {
     connectorLayer.textContent = ''; // connectorLayer is a <g>, never the <svg> root with its <defs>
     for (const connector of computeConnectors(project)) {
-      const rectA = connector.mapA === overrideName ? overrideRect : cardRects.get(connector.mapA);
-      const rectB = connector.mapB === overrideName ? overrideRect : cardRects.get(connector.mapB);
+      const rectA = cardRects.get(connector.mapA);
+      const rectB = cardRects.get(connector.mapB);
       if (!rectA || !rectB) continue;
       const geometry = computeConnectorGeometry(rectA, rectB);
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.setAttribute('d', geometry.d);
       path.setAttribute('class', 'overmap-connector');
-      if (connector.aToB > 0) path.setAttribute('marker-end', 'url(#overmap-arrow-end)');
-      if (connector.bToA > 0) path.setAttribute('marker-start', 'url(#overmap-arrow-start)');
+      // Direction is shown by which end(s) get an arrowhead — a single
+      // shared marker (see index.html), never a transition count: at
+      // overview scale, how many transitions share a direction is more
+      // detail than the grid needs to convey.
+      if (connector.aToB > 0) path.setAttribute('marker-end', 'url(#overmap-arrow)');
+      if (connector.bToA > 0) path.setAttribute('marker-start', 'url(#overmap-arrow)');
       connectorLayer.appendChild(path);
-      if (connector.aToB > 1) appendBadge(geometry.pointAt(0.85), connector.aToB);
-      if (connector.bToA > 1) appendBadge(geometry.pointAt(0.15), connector.bToA);
     }
   }
 
-  function appendBadge(point, count) {
-    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-    text.setAttribute('x', String(point.x));
-    text.setAttribute('y', String(point.y));
-    text.setAttribute('class', 'overmap-connector-badge');
-    text.textContent = `×${count}`;
-    connectorLayer.appendChild(text);
-  }
-
-  function currentCardRects(bounds) {
-    const rects = new Map();
-    for (const plan of editor.project.maps) {
-      const { displayCol, displayRow } = worldToDisplay(plan.overmapCol, plan.overmapRow, bounds);
-      const origin = cardPixelOrigin(displayCol, displayRow);
-      rects.set(plan.name, {
-        x: origin.x,
-        y: origin.y,
-        width: OVERMAP_CARD_WIDTH,
-        height: OVERMAP_CARD_HEIGHT,
-      });
-    }
-    return rects;
-  }
-
-  function render() {
-    const project = editor.project;
-    if (selectedName !== null && project.getMap(selectedName) === null) selectedName = null;
-    deleteButton.hidden = selectedName === null;
-
-    const bounds = computeOvermapBounds(project);
-    const { gridCols, gridRows } = overmapGridDimensions(bounds);
-    surface.style.width = `${gridCols * OVERMAP_CARD_WIDTH + (gridCols - 1) * OVERMAP_GRID_GAP}px`;
-    surface.style.height = `${gridRows * OVERMAP_CARD_HEIGHT + (gridRows - 1) * OVERMAP_GRID_GAP}px`;
-
-    for (const el of Array.from(surface.querySelectorAll('.overmap-card, .overmap-empty-slot'))) {
-      el.remove();
-    }
-    for (const plan of project.maps) {
-      surface.appendChild(buildCard(plan, project, bounds));
-    }
-    const slot = buildEmptySlot(bounds);
-    if (slot !== null) surface.appendChild(slot);
-    renderConnectors(project, currentCardRects(bounds));
-  }
-
-  /** A card/slot's current box, in #overmap-surface's own content-box
+  /** A card's current box, in #overmap-surface's own content-box
    * coordinate space — measured directly from the live, already-
    * rendered layout via getBoundingClientRect() rather than recomputed
-   * from grid-track math. Used for both the live drag preview and the
-   * final drop calculation, so the dragged card is always positioned
-   * from where it visually, actually is, never from a reconstructed
-   * coordinate system that could disagree with reality. */
+   * from grid-track math. Used uniformly for connector anchors (static
+   * or mid-drag — a dragged card's own live `transform` is already
+   * baked into its real rect, so no separate override path is needed)
+   * and for drop-target resolution, so a card or cell is always
+   * positioned from where it visually, actually is, never from a
+   * reconstructed coordinate system that could disagree with reality. */
   function surfaceRelativeRect(el) {
     const elRect = el.getBoundingClientRect();
     const surfaceRect = surface.getBoundingClientRect();
@@ -256,6 +217,48 @@ export function wireOvermapView({
       width: elRect.width,
       height: elRect.height,
     };
+  }
+
+  function currentCardRects() {
+    const rects = new Map();
+    for (const cardEl of surface.querySelectorAll('.overmap-card')) {
+      rects.set(cardEl.dataset.mapName, surfaceRelativeRect(cardEl));
+    }
+    return rects;
+  }
+
+  /** The real `.overmap-cell` whose measured box contains (px, py), or
+   * null — used for drag-drop resolution, where pointer capture means
+   * `event.target` is always the captured surface, not whatever the
+   * pointer is actually over. */
+  function cellAtPoint(px, py) {
+    for (const cellEl of surface.querySelectorAll('.overmap-cell')) {
+      const rect = surfaceRelativeRect(cellEl);
+      if (px >= rect.x && px < rect.x + rect.width && py >= rect.y && py < rect.y + rect.height) {
+        return cellEl;
+      }
+    }
+    return null;
+  }
+
+  function render() {
+    const project = editor.project;
+    if (selectedName !== null && project.getMap(selectedName) === null) selectedName = null;
+    deleteButton.hidden = selectedName === null;
+
+    const bounds = computeOvermapBounds(project);
+    const { gridCols, gridRows } = overmapGridDimensions(bounds);
+    surface.style.gridTemplateColumns = `repeat(${gridCols}, var(--overmap-cell-w))`;
+    surface.style.gridTemplateRows = `repeat(${gridRows}, var(--overmap-cell-h))`;
+
+    for (const el of Array.from(surface.querySelectorAll('.overmap-cell'))) el.remove();
+    for (let displayRow = 1; displayRow <= gridRows; displayRow += 1) {
+      for (let displayCol = 1; displayCol <= gridCols; displayCol += 1) {
+        const { col, row } = displayToWorld(displayCol, displayRow, bounds);
+        surface.appendChild(buildCell(col, row, displayCol, displayRow, project));
+      }
+    }
+    renderConnectors(project, currentCardRects());
   }
 
   surface.addEventListener('pointerdown', (event) => {
@@ -285,20 +288,9 @@ export function wireOvermapView({
     // A pure paint-time offset from wherever the card already, truly
     // is — never removed from CSS Grid flow, so there's no coordinate
     // system to reconstruct and no way for this to disagree with the
-    // card's real position (unlike the previous position: absolute +
-    // left/top approach, which took the card out of Grid's implicit-
-    // track accounting entirely — able to shift how the grid laid out
-    // its *remaining* tracks against the surface's fixed size, an
-    // effect that scaled with how far the dragged card's own grid
-    // line was from the rest, exactly matching the reported bug).
+    // card's real position.
     dragState.cardEl.style.transform = `translate(${dx}px, ${dy}px)`;
-    const bounds = computeOvermapBounds(editor.project);
-    renderConnectors(
-      editor.project,
-      currentCardRects(bounds),
-      dragState.name,
-      surfaceRelativeRect(dragState.cardEl),
-    );
+    renderConnectors(editor.project, currentCardRects());
   });
 
   surface.addEventListener('pointerup', (event) => {
@@ -326,11 +318,11 @@ export function wireOvermapView({
       return;
     }
     const rect = surfaceRelativeRect(state.cardEl);
-    const cell = pixelToDisplayCell(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    const targetCell = cellAtPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     let changed = false;
-    if (cell !== null) {
-      const bounds = computeOvermapBounds(editor.project);
-      const { col, row } = displayToWorld(cell.displayCol, cell.displayRow, bounds);
+    if (targetCell !== null) {
+      const col = Number(targetCell.dataset.col);
+      const row = Number(targetCell.dataset.row);
       const occupant = editor.project.mapAtOvermapCell(col, row);
       if (occupant === null) {
         changed = editor.moveMap(state.name, col, row);
@@ -355,17 +347,14 @@ export function wireOvermapView({
     if (event.target.closest('.overmap-card') !== null) return; // handled by pointerup
     if (event.target.closest('.overmap-empty-slot') !== null) return; // handled by its own button
     selectedName = null;
-    const rect = surface.getBoundingClientRect();
-    const px = event.clientX - rect.left;
-    const py = event.clientY - rect.top;
-    const cell = pixelToDisplayCell(px, py);
+    const cell = event.target.closest('.overmap-cell');
     if (cell === null) {
       emptySelection = null;
       render();
-      return; // a gap click
+      return; // a click outside any cell (e.g. the surface's own padding)
     }
-    const bounds = computeOvermapBounds(editor.project);
-    const { col, row } = displayToWorld(cell.displayCol, cell.displayRow, bounds);
+    const col = Number(cell.dataset.col);
+    const row = Number(cell.dataset.row);
     emptySelection = editor.project.isOvermapCellFree(col, row) ? { col, row } : null;
     render();
   });

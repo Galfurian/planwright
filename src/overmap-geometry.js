@@ -1,14 +1,15 @@
 import { transitionTargetStatus } from './model.js';
 
-/** The one shared layout-metrics source for the Overmap grid — card size
- * and gap, in pixels. The final wiring task mirrors these into CSS
- * custom properties (the same way --cell-w/--cell-h already work for the
- * main grid) so CSS placement, the painted background pattern,
- * click-to-cell conversion, drop-target conversion, and connector
- * geometry can never drift out of sync with each other. */
-export const OVERMAP_CARD_WIDTH = 140;
-export const OVERMAP_CARD_HEIGHT = 90;
-export const OVERMAP_GRID_GAP = 24;
+/** The one shared layout-metrics source for the Overmap grid — the pixel
+ * size of one grid cell, mirrored into CSS custom properties
+ * (--overmap-cell-w/h, the same way --cell-w/--cell-h already work for
+ * the main grid) in app.js. Every cell in the padded bounding box is a
+ * real, bordered DOM element sized from this constant, so there is no
+ * separate pixel formula (for cell borders, hit-testing, or drop
+ * targets) that could ever drift out of sync with it — the browser's own
+ * layout is the only source of truth for where a cell actually is. */
+export const OVERMAP_CELL_WIDTH = 160;
+export const OVERMAP_CELL_HEIGHT = 160;
 
 const ENDPOINT_CLEARANCE = 8;
 const HANDLE_MIN = 20;
@@ -65,23 +66,6 @@ export function overmapGridDimensions(bounds) {
   };
 }
 
-/** Pixel position (relative to the grid surface's own origin) -> the
- * 1-indexed display cell it falls inside, or null if it lands in the gap
- * between cards (or at a negative position) — the Overmap paints its
- * background as one pattern rather than one DOM element per cell, so
- * clicks must be resolved by pixel math, not element hit-testing. */
-export function pixelToDisplayCell(px, py) {
-  if (px < 0 || py < 0) return null;
-  const trackW = OVERMAP_CARD_WIDTH + OVERMAP_GRID_GAP;
-  const trackH = OVERMAP_CARD_HEIGHT + OVERMAP_GRID_GAP;
-  const colIndex = Math.floor(px / trackW);
-  const rowIndex = Math.floor(py / trackH);
-  const withinCardWidth = px - colIndex * trackW < OVERMAP_CARD_WIDTH;
-  const withinCardHeight = py - rowIndex * trackH < OVERMAP_CARD_HEIGHT;
-  if (!withinCardWidth || !withinCardHeight) return null;
-  return { displayCol: colIndex + 1, displayRow: rowIndex + 1 };
-}
-
 // -------------------------------------------------------- connectors
 
 /** { mapA, mapB, aToB, bToA, total } for every pair of maps connected by
@@ -124,16 +108,27 @@ function cardCenter(card) {
 }
 
 /** The dominant center-to-center axis decides left/right vs top/bottom
- * anchoring; an exact tie defaults to horizontal (arbitrary but fixed,
- * so results stay deterministic). */
+ * anchoring for the general (curved) case; an exact tie defaults to
+ * horizontal (arbitrary but fixed, so results stay deterministic).
+ * 'straight' covers every pair a viewer would read as sitting on one
+ * literal line — same row, same column, or (since a step of the grid
+ * itself isn't square — OVERMAP_CELL_WIDTH != OVERMAP_CELL_HEIGHT) a
+ * pixel offset in exactly that cell ratio, which is what an equal
+ * column/row step in world coordinates always produces. Those get a
+ * straight connector instead of the usual bow — a curve on top of an
+ * already-straight line is pure visual noise. */
 function chooseAxis(centerA, centerB) {
-  const dx = Math.abs(centerB.x - centerA.x);
-  const dy = Math.abs(centerB.y - centerA.y);
-  return dy > dx ? 'vertical' : 'horizontal';
+  const dx = centerB.x - centerA.x;
+  const dy = centerB.y - centerA.y;
+  if (dx === 0 || dy === 0 || Math.abs(dx) * OVERMAP_CELL_HEIGHT === Math.abs(dy) * OVERMAP_CELL_WIDTH) {
+    return 'straight';
+  }
+  return Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
 }
 
 function anchorFor(card, otherCenter, axis) {
   const center = cardCenter(card);
+  if (axis === 'straight') return straightAnchorFor(card, otherCenter);
   if (axis === 'horizontal') {
     const onRight = otherCenter.x >= center.x;
     return {
@@ -147,6 +142,30 @@ function anchorFor(card, otherCenter, axis) {
     x: center.x,
     y: onBottom ? card.y + card.height + ENDPOINT_CLEARANCE : card.y - ENDPOINT_CLEARANCE,
     normal: onBottom ? { x: 0, y: 1 } : { x: 0, y: -1 },
+  };
+}
+
+/** Where a ray from `card`'s center toward `otherCenter` exits `card`'s
+ * own rectangle — the general form of anchorFor's edge-center pick,
+ * which is exactly the horizontal/vertical special case of this (dx or
+ * dy of 0 lands precisely on an edge-center). `normal` here is the
+ * ray's own unit direction rather than a fixed cardinal one, so a
+ * control point placed along it (see computeConnectorGeometry) stays on
+ * the same line instead of bowing off it — the straight-line case. */
+function straightAnchorFor(card, otherCenter) {
+  const center = cardCenter(card);
+  const dx = otherCenter.x - center.x;
+  const dy = otherCenter.y - center.y;
+  const length = distance(center, otherCenter);
+  const unit = length === 0 ? { x: 0, y: 0 } : { x: dx / length, y: dy / length };
+  const scale = Math.min(
+    dx === 0 ? Infinity : card.width / 2 / Math.abs(dx),
+    dy === 0 ? Infinity : card.height / 2 / Math.abs(dy),
+  );
+  return {
+    x: center.x + dx * scale + unit.x * ENDPOINT_CLEARANCE,
+    y: center.y + dy * scale + unit.y * ENDPOINT_CLEARANCE,
+    normal: unit,
   };
 }
 

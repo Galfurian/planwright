@@ -832,68 +832,40 @@ dialog#overmap-dialog > .text-dim {
   background: var(--bg);
   border: 1px solid var(--border2);
   border-radius: 4px;
-  /* #overmap-surface has an explicit, often much-smaller-than-this-
-     panel size (just big enough for the current maps) — centering it
-     here keeps a small map layout visually centered in the panel
-     instead of pinned to the top-left corner. Still scrolls correctly
-     when the surface is larger than the panel: a flex item bigger than
-     its container simply overflows, same as it would un-centered. */
+  /* display: flex (no align-items/justify-content here) purely so
+     #overmap-surface's own `margin: auto` below has something to center
+     within. Centering via align-items/justify-content on *this* element
+     instead would look identical for a surface smaller than the panel,
+     but silently break scrolling once the surface overflows: browsers
+     only let you scroll into a centered flex item's overflow on the
+     bottom/right side, never the top/left, because centering shifts the
+     item's origin into negative scroll territory a scrollbar can't
+     reach — exactly the "can't scroll to the top row" bug this avoids. */
   display: flex;
-  align-items: center;
-  justify-content: center;
 }
 
 #overmap-surface {
   position: relative;
-  /* Never shrunk by #overmap-container's flex centering: it has an
-     explicit, pixel-exact size computed from the current maps
-     (overmap-view.js's render()), and flexbox's default flex-shrink:1
-     would otherwise compress it — and its CSS Grid tracks with it —
-     whenever the grid is larger than the visible panel. */
+  /* Centers a surface smaller than the panel; collapses to 0 (flush
+     top-left, fully scrollable) once the surface is larger than the
+     panel — auto margins on a flex item resolve to 0 when there's no
+     positive free space left to distribute, unlike align-items/
+     justify-content centering on the parent (see #overmap-container). */
+  margin: auto;
+  /* Never shrunk by the container's flex layout: it has an explicit
+     grid-template-columns/rows (set in overmap-view.js's render(), from
+     the current maps' bounding box), and flexbox's default
+     flex-shrink:1 would otherwise compress it — and its CSS Grid tracks
+     with it — whenever the grid is larger than the visible panel. */
   flex-shrink: 0;
-  /* Cards are positioned via inline grid-column/grid-row (set in
-     overmap-view.js), 1-indexed to match cardPixelOrigin()'s pixel math
-     in overmap-geometry.js — each track is exactly one card wide/tall
-     with `gap` between them, so grid line N sits at (N-1) * (card + gap)
-     pixels from this element's own padding-box origin. The empty-slot
-     Add affordance uses position: absolute in that same pixel space
-     (this element's `position: relative` is its containing block); a
-     dragged card instead stays in normal grid flow and is only ever
-     visually offset via a paint-time transform (overmap-view.js), so
-     both placement systems still agree on where a given world cell
-     actually is. */
+  /* Every world cell (occupied or empty) is a real .overmap-cell child,
+     positioned via inline grid-column/grid-row (overmap-view.js) — never
+     a background pattern standing in for cells that have no DOM element.
+     Cells touch with no gap; each one draws its own complete border (see
+     .overmap-cell below), so the browser's own layout is the only source
+     of truth for where a given world cell actually is, for CSS, for
+     click/drop hit-testing, and for connector anchors alike. */
   display: grid;
-  grid-auto-columns: var(--overmap-card-w);
-  grid-auto-rows: var(--overmap-card-h);
-  gap: var(--overmap-gap);
-  /* The gap is baked directly into each gradient's own stops (an extra
-     transparent segment from card-w to card-w+gap) rather than drawn
-     via background-size stretching a card-w-natural-period gradient —
-     background-size would scale the *whole* gradient uniformly,
-     dragging the line drawn at its last stop (originally right at the
-     card/gap boundary) out to the far edge of the stretched tile,
-     i.e. right where the *next* card starts rather than where this
-     one ends. That mismatch is what made every card look pinned to
-     the bottom-right of its visually-perceived cell. */
-  background-image:
-    repeating-linear-gradient(
-      to right,
-      transparent,
-      transparent calc(var(--overmap-card-w) - 1px),
-      var(--border2) calc(var(--overmap-card-w) - 1px),
-      var(--border2) var(--overmap-card-w),
-      transparent var(--overmap-card-w),
-      transparent calc(var(--overmap-card-w) + var(--overmap-gap))
-    ),
-    repeating-linear-gradient(
-      to bottom,
-      transparent,
-      transparent calc(var(--overmap-card-h) - 1px),
-      var(--border2) calc(var(--overmap-card-h) - 1px),
-      var(--border2) var(--overmap-card-h),
-      transparent var(--overmap-card-h),
-      transparent calc(var(--overmap-card-h) + var(--overmap-gap))
-    );
 }
 
 #overmap-svg {
@@ -905,18 +877,32 @@ dialog#overmap-dialog > .text-dim {
   pointer-events: none;
 }
 
-.overmap-card {
+.overmap-cell {
+  /* One real element per world cell (occupied or empty) — the grid item
+     itself, positioned via inline grid-column/grid-row (overmap-view.js).
+     Cells touch with no gap; the border is an inset outline, exactly the
+     technique #world-grid's own .cell already uses (see style.css's main
+     grid section) — inset and painted per-element, so neighboring cells'
+     outlines simply coincide and every cell (including the outer edge)
+     draws a complete border with no perimeter/gap special-casing. */
   position: relative;
-  width: var(--overmap-card-w);
-  height: var(--overmap-card-h);
-  /* Explicit, not left to the `normal` default: a grid item with a
-     definite width/height (as this has) does NOT stretch to fill its
-     grid area by default regardless of what `normal` would otherwise
-     resolve to — an explicit `stretch` is what actually forces it flush
-     against its cell. Irrelevant once .dragging switches this to
-     position: absolute (out of grid flow entirely), so harmless there. */
-  justify-self: stretch;
-  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  outline: 1px solid var(--border2);
+  outline-offset: -1px;
+}
+
+.overmap-card {
+  /* A normal, centered child of its .overmap-cell — smaller than the
+     cell (not the grid item itself), so it sits with visible breathing
+     room inside the cell's border rather than being forced to fill it
+     edge to edge. The 32px reduction (16px per side) leaves enough
+     clearance for connector arrows to route between cards without
+     passing under them. */
+  position: relative;
+  width: calc(100% - 64px);
+  height: calc(100% - 64px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -932,11 +918,10 @@ dialog#overmap-dialog > .text-dim {
 }
 
 .overmap-card.dragging {
-  /* Stays in normal CSS Grid flow (position: relative, from the base
-     rule) — only ever visually offset via a paint-time `transform`
-     (set in overmap-view.js), never removed from the grid's own
-     layout/track accounting. z-index still lifts it above sibling
-     cards and the connector SVG despite not being position: absolute. */
+  /* Stays a normal child of its origin cell — only ever visually offset
+     via a paint-time `transform` (set in overmap-view.js), never taken
+     out of flow. z-index lifts it above sibling cells and the connector
+     SVG despite not being position: absolute. */
   z-index: 10;
   cursor: grabbing;
   border-color: var(--accent);
@@ -991,7 +976,11 @@ dialog#overmap-dialog > .text-dim {
 }
 
 .overmap-empty-slot {
-  position: absolute;
+  /* A normal, centered child of its .overmap-cell, same sizing as
+     .overmap-card — no more position: absolute with hand-computed
+     left/top; the cell's own flex centering places it. */
+  width: calc(100% - 64px);
+  height: calc(100% - 64px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1018,10 +1007,4 @@ dialog#overmap-dialog > .text-dim {
   fill: none;
   stroke: var(--text3);
   stroke-width: 2;
-}
-
-.overmap-connector-badge {
-  fill: var(--text2);
-  font-size: 10px;
-  font-family: var(--mono);
 }
