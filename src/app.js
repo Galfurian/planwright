@@ -420,13 +420,34 @@ attachPointerEvents(canvasWrap, camera, editor, onModelChange, {
 camera.fit(editor.plan.cols, editor.plan.rows, canvasWrap.clientWidth, canvasWrap.clientHeight);
 render();
 
+/** Plain wheel pans vertically, Shift+wheel pans horizontally, Ctrl (or
+ * a trackpad pinch, which browsers report as wheel + ctrlKey) zooms
+ * toward the cursor — canvasWrap owns all wheel input outright (there's
+ * no native scroll to fall back to, unlike the Overmap's #overmap-
+ * container), so every branch calls preventDefault() unconditionally. */
 canvasWrap.addEventListener(
   'wheel',
   (event) => {
     event.preventDefault();
-    const rect = canvasWrap.getBoundingClientRect();
-    const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
-    if (camera.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor)) render();
+    if (event.ctrlKey) {
+      const rect = canvasWrap.getBoundingClientRect();
+      const factor = event.deltaY < 0 ? 1.15 : 1 / 1.15;
+      if (camera.zoomAt(event.clientX - rect.left, event.clientY - rect.top, factor)) render();
+      return;
+    }
+    let dx = event.deltaX;
+    let dy = event.deltaY;
+    if (event.shiftKey && dx === 0) {
+      // A plain wheel mouse has no horizontal axis at all — some
+      // browsers remap its vertical delta into deltaX under Shift
+      // themselves, but for the ones that don't, treat deltaY as the
+      // horizontal amount instead, the same convention those browsers
+      // apply natively for devices that do remap it.
+      dx = dy;
+      dy = 0;
+    }
+    camera.pan(-dx, -dy);
+    onModelChange();
   },
   { passive: false },
 );

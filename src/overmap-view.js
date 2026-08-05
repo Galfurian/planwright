@@ -1,5 +1,7 @@
 import { transitionTargetStatus } from './model.js';
 import {
+  OVERMAP_CELL_WIDTH,
+  OVERMAP_CELL_HEIGHT,
   computeOvermapBounds,
   displayToWorld,
   overmapGridDimensions,
@@ -8,6 +10,18 @@ import {
 } from './overmap-geometry.js';
 
 const DRAG_THRESHOLD = 5;
+
+/** Ctrl/pinch+wheel zoom bounds and per-tick factor — mirrors the main
+ * canvas's own wheel-zoom convention (Camera.zoomAt in camera.js), even
+ * though the overmap zooms by scaling --overmap-cell-w/h directly
+ * rather than a CSS transform, since native `overflow: auto` scrolling
+ * (this dialog's whole panning mechanism) tracks a transformed
+ * descendant's scrollable extent inconsistently across browsers, while
+ * an actual grid-track size change is a normal layout change no browser
+ * gets wrong. */
+const ZOOM_MIN = 0.5;
+const ZOOM_MAX = 2.5;
+const ZOOM_STEP = 1.15;
 
 /** A second click on the same card within this many ms counts as a
  * double-click. render() below tears down and rebuilds every card's DOM
@@ -57,6 +71,7 @@ export function wireOvermapView({
   let emptySelection = null; // { col, row } in world coordinates
   let renameEl = null; // the <input> currently replacing a card's name, if any
   let lastClick = null; // { name, time } — the most recent non-drag click, for our own double-click detection
+  let zoom = 1; // persists across show()/close() the same way native scroll position does
 
   function suggestedName(project) {
     let n = 1;
@@ -241,6 +256,51 @@ export function wireOvermapView({
     return null;
   }
 
+  /** The only thing zoom actually changes: --overmap-cell-w/h, read by
+   * both grid-template-columns/rows and every .overmap-cell's implicit
+   * track size — a local override on `surface` beats the root-level
+   * default app.js sets once at boot. Cell count/positions (world
+   * bounds) don't depend on zoom, so a zoom change alone never needs
+   * the cell/card DOM rebuilt, only re-measured (see zoomAt below). */
+  function applyCellSize() {
+    surface.style.setProperty('--overmap-cell-w', `${OVERMAP_CELL_WIDTH * zoom}px`);
+    surface.style.setProperty('--overmap-cell-h', `${OVERMAP_CELL_HEIGHT * zoom}px`);
+  }
+
+  /** Ctrl/pinch+wheel zoom, keeping the content point under (clientX,
+   * clientY) visually fixed. Every pixel distance from #overmap-surface's
+   * own origin scales uniformly with zoom (it's the same grid, just
+   * bigger/smaller tracks), so the same content point's new scroll
+   * offset is just its old one scaled by the zoom ratio, then
+   * re-anchored under the still-fixed pointer position. */
+  function zoomAt(clientX, clientY, factor) {
+    const newZoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom * factor));
+    if (newZoom === zoom) return;
+    const container = surface.parentElement; // #overmap-container — the overflow:auto scroller
+    const containerRect = container.getBoundingClientRect();
+    const pointerX = clientX - containerRect.left;
+    const pointerY = clientY - containerRect.top;
+    const contentX = container.scrollLeft + pointerX;
+    const contentY = container.scrollTop + pointerY;
+    const ratio = newZoom / zoom;
+    zoom = newZoom;
+    applyCellSize();
+    renderConnectors(editor.project, currentCardRects()); // reposition, no DOM rebuild needed
+    container.scrollLeft = contentX * ratio - pointerX;
+    container.scrollTop = contentY * ratio - pointerY;
+  }
+
+  surface.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey) return; // plain/Shift+wheel: native vertical/horizontal scroll, untouched
+      event.preventDefault(); // otherwise this would zoom the whole page, not just the overmap
+      const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+      zoomAt(event.clientX, event.clientY, factor);
+    },
+    { passive: false },
+  );
+
   function render() {
     const project = editor.project;
     if (selectedName !== null && project.getMap(selectedName) === null) selectedName = null;
@@ -248,6 +308,7 @@ export function wireOvermapView({
 
     const bounds = computeOvermapBounds(project);
     const { gridCols, gridRows } = overmapGridDimensions(bounds);
+    applyCellSize();
     surface.style.gridTemplateColumns = `repeat(${gridCols}, var(--overmap-cell-w))`;
     surface.style.gridTemplateRows = `repeat(${gridRows}, var(--overmap-cell-h))`;
 

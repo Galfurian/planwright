@@ -23,32 +23,40 @@ const CARD_INSET = 32;
 // one real .overmap-cell per world position (grid-column/grid-row,
 // touching, no gap — style.css's #overmap-surface/.overmap-cell), each
 // holding a centered, smaller .overmap-card or .overmap-empty-slot child
-// (CARD_INSET on every side), with a dragging card's live `transform:
-// translate(dx, dy)` offset layered on top of its own rect only.
+// (a *fixed* CARD_INSET on every side, same as the real CSS's `calc(100%
+// - 64px)` — the inset itself doesn't scale with zoom, only the cell
+// does), with a dragging card's live `transform: translate(dx, dy)`
+// offset layered on top of its own rect only. Cell size reads
+// --overmap-cell-w/h directly off #overmap-surface (falling back to the
+// unzoomed constants), so it reflects zoomAt()'s real effect instead of
+// a value frozen at module load.
 function mockGetBoundingClientRect() {
+  function currentCellSize() {
+    const style = document.getElementById('overmap-surface').style;
+    const w = parseFloat(style.getPropertyValue('--overmap-cell-w'));
+    const h = parseFloat(style.getPropertyValue('--overmap-cell-h'));
+    return {
+      w: Number.isFinite(w) ? w : OVERMAP_CELL_WIDTH,
+      h: Number.isFinite(h) ? h : OVERMAP_CELL_HEIGHT,
+    };
+  }
   Element.prototype.getBoundingClientRect = function () {
-    if (this.id === 'overmap-surface') {
+    if (this.id === 'overmap-surface' || this.id === 'overmap-container') {
       return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
     }
     if (this.classList.contains('overmap-cell')) {
+      const { w: cellW, h: cellH } = currentCellSize();
       const col = Number(this.style.gridColumn);
       const row = Number(this.style.gridRow);
-      const x = (col - 1) * OVERMAP_CELL_WIDTH;
-      const y = (row - 1) * OVERMAP_CELL_HEIGHT;
-      return {
-        left: x,
-        top: y,
-        right: x + OVERMAP_CELL_WIDTH,
-        bottom: y + OVERMAP_CELL_HEIGHT,
-        width: OVERMAP_CELL_WIDTH,
-        height: OVERMAP_CELL_HEIGHT,
-      };
+      const x = (col - 1) * cellW;
+      const y = (row - 1) * cellH;
+      return { left: x, top: y, right: x + cellW, bottom: y + cellH, width: cellW, height: cellH };
     }
     // .overmap-card / .overmap-empty-slot: a centered child of its
     // .overmap-cell parent, offset by CARD_INSET plus its own transform.
     const cellRect = this.closest('.overmap-cell').getBoundingClientRect();
-    const width = OVERMAP_CELL_WIDTH - CARD_INSET * 2;
-    const height = OVERMAP_CELL_HEIGHT - CARD_INSET * 2;
+    const width = cellRect.width - CARD_INSET * 2;
+    const height = cellRect.height - CARD_INSET * 2;
     let x = cellRect.left + CARD_INSET;
     let y = cellRect.top + CARD_INSET;
     const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(this.style.transform || '');
@@ -280,6 +288,60 @@ describe('wireOvermapView', () => {
     cardA.dispatchEvent(pointerEvent('pointercancel', { clientX: 50, clientY: 0 }));
     expect(onChange).not.toHaveBeenCalled();
     expect(editor.project.getMap('a').overmapCol).toBe(before);
+  });
+
+  describe('Ctrl/pinch+wheel zoom', () => {
+    function wheelEvent({ deltaY, ctrlKey = false, clientX = 0, clientY = 0 }) {
+      return new WheelEvent('wheel', { deltaY, ctrlKey, clientX, clientY, bubbles: true, cancelable: true });
+    }
+
+    function currentCellWidth() {
+      return parseFloat(dom.surface.style.getPropertyValue('--overmap-cell-w'));
+    }
+
+    it('starts at the unzoomed cell size', () => {
+      overmapView.render();
+      expect(currentCellWidth()).toBe(OVERMAP_CELL_WIDTH);
+    });
+
+    it('Ctrl+wheel scrolled up zooms in and prevents the default (page zoom)', () => {
+      overmapView.render();
+      const before = currentCellWidth();
+      const event = wheelEvent({ deltaY: -100, ctrlKey: true });
+      dom.surface.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(currentCellWidth()).toBeGreaterThan(before);
+    });
+
+    it('Ctrl+wheel scrolled down zooms out', () => {
+      overmapView.render();
+      const before = currentCellWidth();
+      dom.surface.dispatchEvent(wheelEvent({ deltaY: 100, ctrlKey: true }));
+      expect(currentCellWidth()).toBeLessThan(before);
+    });
+
+    it('zoom is clamped and further scrolling past the bound has no additional effect', () => {
+      overmapView.render();
+      for (let i = 0; i < 50; i += 1) dom.surface.dispatchEvent(wheelEvent({ deltaY: 100, ctrlKey: true }));
+      const minWidth = currentCellWidth();
+      dom.surface.dispatchEvent(wheelEvent({ deltaY: 100, ctrlKey: true }));
+      expect(currentCellWidth()).toBe(minWidth);
+
+      for (let i = 0; i < 50; i += 1) dom.surface.dispatchEvent(wheelEvent({ deltaY: -100, ctrlKey: true }));
+      const maxWidth = currentCellWidth();
+      dom.surface.dispatchEvent(wheelEvent({ deltaY: -100, ctrlKey: true }));
+      expect(currentCellWidth()).toBe(maxWidth);
+      expect(maxWidth).toBeGreaterThan(minWidth);
+    });
+
+    it('plain wheel (no Ctrl) leaves zoom untouched and does not prevent default — native scroll proceeds', () => {
+      overmapView.render();
+      const before = currentCellWidth();
+      const event = wheelEvent({ deltaY: -100, ctrlKey: false });
+      dom.surface.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(false);
+      expect(currentCellWidth()).toBe(before);
+    });
   });
 
   it('clicking an empty cell shows an Add button there; clicking it creates and selects the map', () => {

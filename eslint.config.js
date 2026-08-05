@@ -66,6 +66,7 @@ export default [
         PointerEvent: 'readonly',
         MouseEvent: 'readonly',
         KeyboardEvent: 'readonly',
+        WheelEvent: 'readonly',
       },
     },
   },
