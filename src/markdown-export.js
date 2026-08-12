@@ -82,6 +82,12 @@ function appendLocationSections(lines, plan, locations, metersPerCell) {
 
 export function renderMarkdown(plan, title, { metersPerCell = null } = {}) {
   const lines = [`# ${title}`];
+
+  lines.push(
+    '',
+    `<!-- AUTOMATICALLY GENERATED from ${plan.name}. DO NOT EDIT. -->`,
+  );
+
   if (metersPerCell !== null) {
     lines.push('', `*Scale: 1 cell ≈ ${metersPerCell} m*`);
   }
